@@ -97,6 +97,21 @@ class PadNav {
     const cur = this.current?.isConnected && visible(this.current) ? this.current : undefined
     if (!cur && this.current) this.clear()
 
+    // Off the Ride screen (where Y/Z are ride actions), Y and Z step back and forward through the
+    // items in order and A starts the highlight, so a controller without a D-pad still gets
+    // around: a Click v2's right half has only A/B/Y/Z, and its left half (the D-pad) may be
+    // locked by its firmware.
+    if (nav.screen !== 'ride') {
+      if (button === 'y' || button === 'z') {
+        this.step(cur, button === 'z' ? 1 : -1)
+        return true
+      }
+      if (button === 'a' && !cur) {
+        this.move(undefined, 'down')
+        return true
+      }
+    }
+
     if (DIRECTIONS.has(button)) {
       const dir = button as Direction
       if (
@@ -167,6 +182,18 @@ class PadNav {
       .filter((r) => pool[r.i] !== cur)
     const i = nearest(cur.getBoundingClientRect(), dir, rects)
     if (i !== undefined) this.set(pool[i]!)
+  }
+
+  /** The next or previous item in page order, wrapping; the main action when none is lit. */
+  private step(cur: HTMLElement | undefined, by: 1 | -1): void {
+    const list = candidates()
+    if (!list.length) return
+    if (!cur) {
+      this.move(undefined, 'down')
+      return
+    }
+    const i = list.indexOf(cur)
+    this.set(list[(i + by + list.length) % list.length]!)
   }
 
   private activate(el: HTMLElement): void {

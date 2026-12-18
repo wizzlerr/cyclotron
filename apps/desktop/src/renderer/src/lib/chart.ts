@@ -6,15 +6,26 @@ export function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
-/** Validated chart series colours for the dark panel (series-1…3 in app.css). */
-export const series = (n: 1 | 2 | 3): string => cssVar(`--series-${n}`)
+/** Validated chart series colours for the dark panel (series-1…4 in app.css), used in order. */
+export const series = (n: 1 | 2 | 3 | 4): string => cssVar(`--series-${n}`)
+
+const FONT = '11px "Inter Variable", system-ui, sans-serif'
+const LABEL_FONT = '500 11px "Inter Variable", system-ui, sans-serif'
 
 /** An axis with numeric ticks in the UI's locale ("0,5" in Polish); pass `values` to override. */
 export function axis(extra: Partial<uPlot.Axis> = {}): uPlot.Axis {
   const grid = { stroke: cssVar('--grid'), width: 1 }
   const values = (_u: uPlot, splits: number[]): string[] =>
     splits.map((s) => (s == null ? '' : formatNumber(s)))
-  return { stroke: cssVar('--muted'), grid, ticks: grid, values, ...extra }
+  return {
+    stroke: cssVar('--muted'),
+    grid,
+    ticks: { ...grid, size: 4 },
+    values,
+    font: FONT,
+    labelFont: LABEL_FONT,
+    ...extra,
+  }
 }
 
 /** A line series: 2 px, no dots (1 Hz data reads better as a line). */

@@ -56,10 +56,12 @@ export function pluralPl(n: number, one: string, few: string, many: string): str
 
 /** Number in the UI's locale, e.g. 1.5 → "1,5" in Polish. */
 export function formatNumber(n: number, digits?: number): string {
-  return n.toLocaleString(i18n.locale, {
+  const text = n.toLocaleString(i18n.locale, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits ?? 3,
   })
+  // A value that rounds to zero is shown as 0, not "-0" (e.g. a flat route's −0.01 %).
+  return /[1-9]/.test(text) ? text : text.replace(/^[-−]/, '')
 }
 
 /** Date in the UI's locale; `opts` defaults to a medium date. */

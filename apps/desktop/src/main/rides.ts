@@ -48,7 +48,11 @@ export interface RideRow {
   distance_m: number | null
   feedback: RideFeedback | null
   fit_path: string | null
-  source: 'recorded' | 'import'
+  source: 'recorded' | 'import' | 'garmin'
+  external_id: string | null
+  target_hit?: number | null
+  /** Only in the History list: the Garmin type key of the activity it came from. */
+  sport?: string | null
   strava_id: number | null
   intervals_id: string | null
 }
@@ -210,7 +214,10 @@ export function registerRidesIpc(): void {
 
   ipcMain.handle(IPC.ridesList, (_event, limit: number) => {
     const rows = getDb()
-      .prepare(`select * from rides where status = 'finished' order by started_at desc limit ?`)
+      .prepare(
+        `select r.*, (select e.sport from external_activities e where e.ride_id = r.id limit 1) as sport
+           from rides r where r.status = 'finished' order by r.started_at desc limit ?`,
+      )
       .all(Math.max(1, Math.min(1000, Math.floor(limit)))) as unknown as RideRow[]
     return rows.map(toRide)
   })
@@ -300,6 +307,8 @@ export function toRide(r: RideRow): StoredRide {
     feedback: r.feedback ?? undefined,
     fitPath: r.fit_path ?? undefined,
     source: r.source,
+    externalId: r.external_id ?? undefined,
+    sport: r.sport ?? undefined,
     stravaId: r.strava_id ?? undefined,
     intervalsId: r.intervals_id ?? undefined,
     totals:
@@ -315,6 +324,7 @@ export function toRide(r: RideRow): StoredRide {
             avgHrBpm: r.avg_hr ?? undefined,
             maxHrBpm: r.max_hr ?? undefined,
             distanceM: r.distance_m ?? 0,
+            targetHit: r.target_hit ?? undefined,
           }
         : undefined,
   }

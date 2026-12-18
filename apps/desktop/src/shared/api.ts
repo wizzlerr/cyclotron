@@ -32,6 +32,8 @@ export interface RideTotals {
   avgHrBpm?: number
   maxHrBpm?: number
   distanceM: number
+  /** Share of work seconds on target (E11-8); workouts only. */
+  targetHit?: number
 }
 
 export type RideFeedback = 'easy' | 'right' | 'hard' | 'failed'
@@ -43,8 +45,12 @@ export interface StoredRide extends RideStartInfo {
   totals?: RideTotals
   feedback?: RideFeedback
   fitPath?: string
-  /** 'import' for rides brought in from FIT files (E9-5). */
-  source: 'recorded' | 'import'
+  /** 'import' for rides brought in from FIT files (E9-5), 'garmin' for Garmin rides (D39). */
+  source: 'recorded' | 'import' | 'garmin'
+  /** The activity it came from, e.g. 'garmin:123456'. */
+  externalId?: string
+  /** Its Garmin type key, e.g. 'road_biking' (History list only). */
+  sport?: string
   /** Strava activity it was uploaded as (E12-7). */
   stravaId?: number
   /** intervals.icu activity it was uploaded as (E18). */
@@ -94,13 +100,54 @@ export interface RecoRide {
 }
 
 /** FTP suggested from recent rides (E9-6). */
+/** FTP the best efforts of the last 90 days support (D40), and the effort that set it. */
 export interface FtpEstimate {
   ftpW: number
-  /** Best 20-minute power it comes from. */
-  best20W: number
+  durationS: number
+  watts: number
   rideId: number
   startedAt: number
   rideName: string
+}
+
+/** Totals of a period: rides here (and Garmin rides) and other activities from Garmin. */
+export interface PeriodTotals {
+  timeS: number
+  distanceM: number
+  tss: number
+  kcal: number
+  rides: number
+  other: number
+}
+
+export type ProgressRange = 'd42' | 'd90' | 'd365' | 'all'
+
+export interface ProgressRecord {
+  value: number
+  name: string
+  startedAt: number
+  rideId?: number
+}
+
+/** Everything the Progress screen shows besides load and the power curve (D40). */
+export interface ProgressOverview {
+  /** This period and the one before it (none for "all"). */
+  totals: Record<ProgressRange, { now: PeriodTotals; before?: PeriodTotals }>
+  estimate?: FtpEstimate
+  /** The estimate at the end of each of the last 12 months (from the 90 days before). */
+  ftpMonths: { month: string; ftpW?: number }[]
+  /** Efficiency factor of steady rides with heart rate, last 6 months, oldest first. */
+  efficiency: { date: string; ef: number }[]
+  /** HR drift of the latest long steady ride. */
+  decoupling?: { value: number; rideName: string; startedAt: number }
+  /** Hours per month and kind, last 6 months, oldest first; seconds. */
+  sports: { month: string; indoor: number; outdoor: number; running: number; other: number }[]
+  records: {
+    longest?: ProgressRecord
+    farthest?: ProgressRecord
+    biggestTss?: ProgressRecord
+    mostClimbing?: ProgressRecord
+  }
 }
 
 export interface ImportResult {
@@ -162,6 +209,38 @@ export interface GarminStatus {
   status?: number
   /** Where "Save sample data" wrote its file. */
   file?: string
+  /** A sync is running; `done`/`total` count Garmin rides being brought in from their FIT files. */
+  syncing?: { done: number; total: number }
+  /** Every activity has been pulled, not just the last few months. */
+  fullHistory?: boolean
+  /** Garmin rides brought in as rides (with power curve, zones, map). */
+  rides?: number
+  /** Garmin rides whose FIT couldn't be downloaded (kept as summaries). */
+  fitFailed?: number
+}
+
+/** An activity from Garmin that isn't a ride here: a run, a walk, a ride without its FIT (D39). */
+export interface ExternalActivity {
+  id: string
+  startedAt: number
+  utcOffsetMin: number
+  /** Garmin's type key, e.g. 'running', 'road_biking', 'strength_training'. */
+  sport: string
+  name?: string
+  durationS: number
+  distanceM?: number
+  elevationM?: number
+  calories?: number
+  avgHr?: number
+  maxHr?: number
+  avgPowerW?: number
+  npW?: number
+  /** m/s. */
+  avgSpeed?: number
+  tss?: number
+  intensity?: number
+  /** Seconds in Z1…Z7 (power zones, else HR zones 1–5). */
+  zoneS?: number[]
 }
 
 /** Auto-update (E7-5). */
@@ -290,9 +369,24 @@ export interface CyclotronApi {
     /** Rejects the pending `requestDevice()` (NotFoundError). */
     cancelSelection(): Promise<void>
     /** Picks the device with this name or address as soon as a scan finds it (remembered devices). */
-    preferDevice(nameOrAddress: string | null): Promise<void>
+    /** `quiet`: a background connect: never show the picker, give up after a short scan. */
+    preferDevice(nameOrAddress: string | null, quiet?: boolean): Promise<void>
+    /**
+     * Connect a remembered device in the background (main supplies the user gesture Web
+     * Bluetooth needs and runs one at a time). True when it connected.
+     */
+    reconnect(role: 'trainer' | 'heartRate' | 'controller', key: string): Promise<boolean>
+    /** Runs a click that came during a background connect, right after it, with a gesture. */
+    runDeferred(): Promise<boolean>
     /** Address of the device the last `requestDevice()` picked (Windows: the MAC address). */
     lastPicked(): Promise<string | null>
+    /**
+     * The window is closing: disconnect cleanly, then call `closed()` (main waits up to 1.5 s).
+     * A Click v2 half that is just dropped sends no presses to the next connection until it
+     * has slept.
+     */
+    onClosing(listener: () => void): () => void
+    closed(): void
   }
   ride: {
     /** Prevents display sleep while a ride runs (E3-7). */
@@ -343,8 +437,8 @@ export interface CyclotronApi {
     load(): Promise<DailyLoad[]>
     /** Time in zones for the last `weeks` weeks, oldest first (empty weeks included). */
     zonesByWeek(weeks: number): Promise<WeekZones[]>
-    /** 95 % of the best 20 minutes in the last 90 days, if there is one. */
-    ftpEstimate(): Promise<FtpEstimate | null>
+    /** Totals, FTP estimate and trend, efficiency, sports, records (D40). */
+    progress(): Promise<ProgressOverview>
     /** Finished rides of the last `days` days, oldest first, for recommendations (E11). */
     recoRides(days: number): Promise<RecoRide[]>
     /** Daily wellness values of the last `days` days (E12-6). */
@@ -372,6 +466,12 @@ export interface CyclotronApi {
     saveSample(): Promise<GarminStatus>
     /** Pulls other activities and wellness data now (E12-5). */
     sync(): Promise<GarminStatus>
+    /** Pulls every activity Garmin has, years back (D39). */
+    syncAll(): Promise<GarminStatus>
+    /** Activities that aren't rides here, newest first. */
+    activities(): Promise<ExternalActivity[]>
+    /** Called while a sync brings in Garmin rides. Returns an unsubscribe. */
+    onProgress(listener: (status: GarminStatus) => void): () => void
     /** Called after every completed sync (also the scheduled ones). Returns an unsubscribe. */
     onSynced(listener: () => void): () => void
   }
@@ -444,6 +544,10 @@ export const IPC = {
   btCancel: 'bt:cancel',
   btPrefer: 'bt:prefer',
   btLastPicked: 'bt:lastPicked',
+  btClosing: 'bt:closing',
+  btReconnect: 'bt:reconnect',
+  btRunDeferred: 'bt:runDeferred',
+  btClosed: 'bt:closed',
   rideKeepAwake: 'ride:keepAwake',
   workoutsLoad: 'workouts:load',
   workoutsSave: 'workouts:save',
@@ -465,7 +569,7 @@ export const IPC = {
   analyticsPowerCurve: 'analytics:powerCurve',
   analyticsLoad: 'analytics:load',
   analyticsZonesByWeek: 'analytics:zonesByWeek',
-  analyticsFtpEstimate: 'analytics:ftpEstimate',
+  analyticsProgress: 'analytics:progress',
   analyticsRecoRides: 'analytics:recoRides',
   ftpHistory: 'ftp:history',
   ftpRecord: 'ftp:record',
@@ -498,6 +602,9 @@ export const IPC = {
   garminSaveSample: 'garmin:saveSample',
   garminSync: 'garmin:sync',
   garminSynced: 'garmin:synced',
+  garminSyncAll: 'garmin:syncAll',
+  garminActivities: 'garmin:activities',
+  garminProgress: 'garmin:progress',
   analyticsWellness: 'analytics:wellness',
   intervalsStatus: 'intervals:status',
   intervalsSetKey: 'intervals:setKey',

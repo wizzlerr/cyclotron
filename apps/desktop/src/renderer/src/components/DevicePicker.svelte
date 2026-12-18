@@ -6,7 +6,7 @@
   let { open }: { open: boolean } = $props()
 
   let devices = $state<BluetoothDeviceInfo[]>([])
-  let showUnnamed = $state(false)
+  let hideUnknown = $state(true)
 
   // Braces matter: a callback returning the $state proxy fails to clone back across the bridge.
   $effect(() =>
@@ -21,10 +21,13 @@
   // Controllers already connected are hidden, so the second Click / Play half is easy to find.
   const taken = $derived(new Set(connected.controllers.map((c) => c.address).filter(Boolean)))
 
+  // Windows names a device it can't identify "Unknown or Unsupported Device (<address>)".
+  const isUnknown = (d: BluetoothDeviceInfo): boolean => !d.name || /unknown/i.test(d.name)
+
   const visible = $derived(
     devices
       .filter((d) => !taken.has(d.id))
-      .filter((d) => showUnnamed || d.name)
+      .filter((d) => !hideUnknown || !isUnknown(d))
       .toSorted((a, b) => (a.name || '~').localeCompare(b.name || '~')),
   )
 </script>
@@ -50,8 +53,8 @@
         {/each}
       </ul>
       <label>
-        <input type="checkbox" bind:checked={showUnnamed} />
-        {t().app.picker.showUnnamed(devices.filter((d) => !d.name).length)}
+        <input type="checkbox" bind:checked={hideUnknown} />
+        {t().app.picker.hideUnknown(devices.filter(isUnknown).length)}
       </label>
       <div class="actions">
         <button onclick={() => window.cyclotron.bluetooth.cancelSelection()}
@@ -66,6 +69,8 @@
   .backdrop {
     position: fixed;
     inset: 0;
+    /* Above the positioned (masonry) cards that come later in the page. */
+    z-index: 50;
     background: rgb(0 0 0 / 0.6);
     display: grid;
     place-items: center;

@@ -492,7 +492,7 @@
   }
   .tab.on {
     color: var(--fg);
-    border-bottom-color: var(--series-1);
+    border-bottom-color: var(--accent);
     font-weight: 600;
   }
 </style>

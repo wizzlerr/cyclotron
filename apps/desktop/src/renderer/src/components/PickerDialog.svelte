@@ -102,22 +102,30 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 0.35rem;
+    justify-content: flex-start;
+    gap: 0.4rem;
+    /* Buttons get a min-height from app.css; tiles must size to their content in the grid. */
+    min-height: auto;
     text-align: left;
-    padding: 0.75rem;
-    background: var(--bg);
-    border: 1px solid var(--grid);
-    border-radius: 6px;
+    padding: 0.85rem;
+    background: var(--inset);
+    border: 1px solid var(--border);
+    border-radius: 12px;
     color: var(--fg);
     font: inherit;
+    font-weight: 400;
   }
-  .grid :global(.tile:hover),
+  .grid :global(.tile:hover:not(:disabled)) {
+    background: var(--raised);
+    border-color: var(--border-strong);
+  }
   .grid :global(.tile:focus-visible) {
-    border-color: var(--series-1);
+    border-color: var(--accent);
   }
   .grid :global(.tile.chosen) {
-    border-color: var(--series-1);
-    box-shadow: inset 0 0 0 1px var(--series-1);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    background: rgb(200 240 74 / 0.05);
   }
   .grid :global(.tile.none) {
     justify-content: center;

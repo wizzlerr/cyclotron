@@ -19,6 +19,17 @@
   import Settings from './screens/Settings.svelte'
   import Workouts from './screens/Workouts.svelte'
   import BleSpike from './spike/BleSpike.svelte'
+  import Icon, { type IconName } from './components/Icon.svelte'
+
+  const ICONS: Record<(typeof SCREENS)[number], IconName> = {
+    home: 'home',
+    ride: 'play',
+    workouts: 'list',
+    routes: 'map',
+    history: 'clock',
+    progress: 'trend',
+    settings: 'sliders',
+  }
 
   let version = $state('')
   window.cyclotron.app.getVersion().then((v) => (version = v))
@@ -29,12 +40,19 @@
 
 <div class="shell">
   <nav>
-    <div class="brand">{t().common.appName}</div>
+    <div class="brand">
+      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+        <circle cx="14" cy="14" r="11.5" fill="none" stroke="var(--accent)" stroke-width="2.5" />
+        <circle cx="14" cy="14" r="5" fill="var(--accent)" />
+      </svg>
+      {t().common.appName}
+    </div>
     {#if controls.panel && (nav.screen === 'ride' || ride.active)}<RideControls />{/if}
     {#each SCREENS as s (s)}
       <button
         class:active={nav.screen === s || (s === 'workouts' && nav.screen === 'builder')}
-        onclick={() => go(s)}>{t().app.nav[s]}</button
+        aria-current={nav.screen === s ? 'page' : undefined}
+        onclick={() => go(s)}><Icon name={ICONS[s]} />{t().app.nav[s]}</button
       >
     {/each}
     <div class="spacer"></div>
@@ -82,56 +100,72 @@
     display: flex;
     align-items: center;
     gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    margin-bottom: 1rem;
-    border: 1px solid var(--series-1);
-    border-radius: 6px;
+    padding: 0.6rem 0.9rem;
+    margin-bottom: 1.25rem;
+    border: 1px solid rgb(200 240 74 / 0.4);
+    background: var(--accent-soft);
+    border-radius: var(--radius-sm);
   }
   .shell {
     display: grid;
-    grid-template-columns: 12rem 1fr;
+    grid-template-columns: 14rem 1fr;
     height: 100vh;
   }
   nav {
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
-    padding: 1rem 0.75rem;
-    background: var(--panel);
+    gap: 0.2rem;
+    padding: 1.25rem 0.85rem 1rem;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
     overflow-y: auto;
   }
   .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--font-display);
     font-weight: 700;
-    font-size: 1.15rem;
-    margin: 0 0.5rem 1rem;
+    font-size: 1.2rem;
+    letter-spacing: -0.01em;
+    margin: 0 0.6rem 1.5rem;
   }
   nav > button {
-    text-align: left;
+    justify-content: flex-start;
+    gap: 0.75rem;
     background: none;
     border: none;
-    color: var(--fg);
-    font: inherit;
-    padding: 0.5rem;
-    border-radius: 6px;
-    cursor: pointer;
+    color: var(--fg-2);
+    font-size: 0.9rem;
+    font-weight: 500;
+    padding: 0 0.75rem;
+    min-height: 2.6rem;
+    border-radius: var(--radius-sm);
   }
-  nav > button:hover {
-    background: #262d36;
+  nav > button:hover:not(:disabled) {
+    background: #151c26;
+    color: var(--fg);
   }
   nav > button.active {
-    background: #2d3540;
-    font-weight: 600;
+    background: rgb(200 240 74 / 0.08);
+    color: var(--accent-text);
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   .spacer {
     flex: 1;
   }
   .version {
-    color: var(--muted);
+    color: var(--faint);
     font-size: 0.75rem;
-    padding: 0 0.5rem;
+    padding: 0.5rem 0.75rem 0;
   }
   main {
     overflow: auto;
-    padding: 1.5rem 2rem;
+    padding: 2rem 2.5rem 3rem;
+  }
+  @media (max-height: 960px) {
+    main {
+      padding: 1.25rem 2rem 1.5rem;
+    }
   }
 </style>

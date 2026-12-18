@@ -1,9 +1,12 @@
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { addDays, externalLoad, localDate, type DailyWellness } from '@cyclotron/core'
+import { addDays, externalLoad, localDate, sportKind, type DailyWellness } from '@cyclotron/core'
 import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
-import { IPC, type GarminStatus } from '../shared/api'
+import { IPC, type ExternalActivity, type GarminStatus } from '../shared/api'
+import { importActivity } from './analytics'
 import { getDb, getSetting, setSetting } from './db'
+import { fitFolder } from './rides'
+import { fitFromDownload } from './zip'
 
 // Garmin Connect Personal API (E12, DESIGN.md §9, D23): the rider's own key, read-only pulls.
 // The key is encrypted with the OS key store (safeStorage) and never leaves main or gets logged.
@@ -22,10 +25,16 @@ interface Meta {
   savedAt?: number
   lastOkAt?: number
   lastSyncAt?: number
+  /** Every activity has been pulled once (D39). */
+  fullHistory?: boolean
 }
 
 /** How far back the first sync reaches; later syncs overlap the last few days. */
 const HISTORY_DAYS = 120
+/** "All history" starts here; Garmin Connect didn't exist before. */
+const ALL_HISTORY_FROM = '2005-01-01'
+/** An activity's original file (a zip holding the FIT). */
+const FIT_PATH = (id: string): string => `/download-service/files/activity/${id}`
 const OVERLAP_DAYS = 3
 const WELLNESS_DAYS = 21
 const PAGE = 100
@@ -111,8 +120,7 @@ async function bearer(): Promise<string> {
   return exchange(key)
 }
 
-/** GET a Personal API path; JSON (or text when the response isn't JSON). */
-export async function garminGet(path: string): Promise<unknown> {
+async function authorizedGet(path: string): Promise<Response> {
   let res = await request(path, { headers: { Authorization: `Bearer ${await bearer()}` } })
   if (res.status === 401) {
     // Token revoked or expired early: exchange the key once more.
@@ -121,11 +129,26 @@ export async function garminGet(path: string): Promise<unknown> {
   }
   if (res.status === 401 || res.status === 403) throw new GarminError('invalidKey', res.status)
   if (!res.ok) throw new GarminError('http', res.status)
-  const text = await res.text()
+  return res
+}
+
+/** GET a Personal API path; JSON (or text when the response isn't JSON). */
+export async function garminGet(path: string): Promise<unknown> {
+  const text = await (await authorizedGet(path)).text()
   try {
     return JSON.parse(text) as unknown
   } catch {
     return text
+  }
+}
+
+/** GET a file (an activity's original FIT, zipped). */
+async function garminGetBytes(path: string): Promise<Uint8Array> {
+  const res = await authorizedGet(path)
+  try {
+    return new Uint8Array(await res.arrayBuffer())
+  } catch {
+    throw new GarminError('network')
   }
 }
 
@@ -137,11 +160,25 @@ function status(): GarminStatus {
     savedAt: meta.savedAt,
     lastOkAt: meta.lastOkAt,
     lastSyncAt: meta.lastSyncAt,
-    activities: (
-      getDb().prepare(`select count(*) as n from external_activities`).get() as { n: number }
-    ).n,
+    activities: count(`select count(*) as n from external_activities`),
+    rides: count(`select count(*) as n from rides where source = 'garmin'`),
+    fitFailed: count(
+      `select count(*) as n from external_activities where ride_id is null and fit_error is not null`,
+    ),
+    fullHistory: meta.fullHistory,
+    syncing: progress,
     encryption: safeStorage.isEncryptionAvailable(),
   }
+}
+
+const count = (sql: string): number => (getDb().prepare(sql).get() as { n: number }).n
+
+/** Garmin rides being brought in while a sync runs. */
+let progress: { done: number; total: number } | undefined
+
+function sendProgress(): void {
+  const s = status()
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send(IPC.garminProgress, s)
 }
 
 const errorCode = (e: unknown): { error: GarminError['code']; status?: number } =>
@@ -159,6 +196,13 @@ interface GarminActivity {
   trainingStressScore?: number
   intensityFactor?: number
   manufacturer?: string
+  distance?: number
+  elevationGain?: number
+  calories?: number
+  maxHR?: number
+  avgPower?: number
+  normPower?: number
+  averageSpeed?: number
   [key: string]: unknown
 }
 
@@ -194,14 +238,20 @@ async function syncActivities(
     .all() as { started_at: number }[]
   const insert = db.prepare(
     `insert into external_activities
-       (id, started_at, utc_offset_min, sport, name, duration_s, avg_hr, tss, intensity, zone_s)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (id, started_at, utc_offset_min, sport, name, duration_s, avg_hr, tss, intensity, zone_s,
+        distance_m, elevation_m, calories, max_hr, avg_power, np, avg_speed)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      on conflict (id) do update set
        started_at = excluded.started_at, utc_offset_min = excluded.utc_offset_min,
        sport = excluded.sport, name = excluded.name, duration_s = excluded.duration_s,
        avg_hr = excluded.avg_hr, tss = excluded.tss, intensity = excluded.intensity,
-       zone_s = excluded.zone_s`,
+       zone_s = excluded.zone_s, distance_m = excluded.distance_m,
+       elevation_m = excluded.elevation_m, calories = excluded.calories,
+       max_hr = excluded.max_hr, avg_power = excluded.avg_power, np = excluded.np,
+       avg_speed = excluded.avg_speed`,
   )
+  const num = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? v : null
   for (let start = 0; ; start += PAGE) {
     const page = (await garminGet(
       `/activitylist-service/activities/search/activities?start=${start}&limit=${PAGE}&startDate=${since}&endDate=${today}`,
@@ -234,9 +284,90 @@ async function syncActivities(
         load?.tss ?? null,
         load?.intensity ?? null,
         JSON.stringify(zoneSeconds(a)),
+        num(a.distance),
+        num(a.elevationGain),
+        num(a.calories),
+        num(a.maxHR),
+        num(a.avgPower),
+        num(a.normPower),
+        num(a.averageSpeed),
       )
     }
     if (page.length < PAGE) break
+  }
+}
+
+/**
+ * Garmin rides become rides here, from their original FIT files (D39): power curve, zones, map and
+ * FTP estimate then work as for rides recorded in the app. A ride already here (imported by hand,
+ * or recorded here) is linked instead. A file Garmin won't give keeps the summary; a network
+ * failure stops and the next sync tries again.
+ */
+async function importRides(): Promise<void> {
+  const db = getDb()
+  const todo = (
+    db
+      .prepare(
+        `select id, sport, name from external_activities
+          where ride_id is null and fit_error is null order by started_at desc`,
+      )
+      .all() as { id: string; sport: string; name: string | null }[]
+  ).filter((a) => sportKind(a.sport) === 'cycling')
+  if (todo.length === 0) return
+  const link = db.prepare('update external_activities set ride_id = ? where id = ?')
+  const fail = db.prepare('update external_activities set fit_error = ? where id = ?')
+  const dir = join(fitFolder(), 'imported')
+  let done = 0
+  progress = { done, total: todo.length }
+  sendProgress()
+  try {
+    for (const a of todo) {
+      const garminId = a.id.replace(/^garmin:/, '')
+      let bytes: Uint8Array
+      try {
+        bytes = await garminGetBytes(FIT_PATH(garminId))
+      } catch (e) {
+        if (e instanceof GarminError && e.code === 'http') {
+          fail.run(`http ${e.status ?? ''}`.trim(), a.id)
+        } else if (e instanceof GarminError && e.code === 'invalidKey') {
+          // The key can read activities but not files: keep the summaries.
+          fail.run('forbidden', a.id)
+        } else {
+          throw e
+        }
+        continue
+      } finally {
+        progress = { done: ++done, total: todo.length }
+        sendProgress()
+      }
+      const fit = fitFromDownload(bytes)
+      if (!fit) {
+        fail.run('notFit', a.id)
+        continue
+      }
+      try {
+        const r = await importActivity({
+          bytes: fit,
+          name: a.name ?? 'Garmin ride',
+          source: 'garmin',
+          externalId: a.id,
+          keep: async () => {
+            await mkdir(dir, { recursive: true })
+            const file = join(dir, `garmin-${garminId}.fit`)
+            await writeFile(file, fit)
+            return file
+          },
+        })
+        if ('rideId' in r) link.run(r.rideId, a.id)
+        else if (r.duplicateOf !== undefined) link.run(r.duplicateOf, a.id)
+        else fail.run('notRide', a.id)
+      } catch (e) {
+        console.error('could not import Garmin ride', a.id, e)
+        fail.run('decode', a.id)
+      }
+    }
+  } finally {
+    progress = undefined
   }
 }
 
@@ -277,20 +408,28 @@ async function syncWellness(today: string): Promise<void> {
 let syncing: Promise<GarminStatus> | undefined
 
 /** Pulls other activities and wellness data (E12-5). One sync at a time. */
-export function syncGarmin(): Promise<GarminStatus> {
+/** `all` pulls every activity Garmin has, years back; otherwise the last few months. */
+export function syncGarmin(all = false): Promise<GarminStatus> {
   syncing ??= (async (): Promise<GarminStatus> => {
     try {
       if (!storedKey()) return { ...status(), error: 'noKey' }
       const offset = -new Date().getTimezoneOffset()
       const today = localDate(Date.now(), offset)
       const meta = readMeta()
-      const first = addDays(today, -HISTORY_DAYS)
-      const since = meta.lastSyncAt
-        ? addDays(localDate(meta.lastSyncAt, offset), -OVERLAP_DAYS)
-        : first
+      const first = all ? ALL_HISTORY_FROM : addDays(today, -HISTORY_DAYS)
+      const since =
+        !all && meta.lastSyncAt ? addDays(localDate(meta.lastSyncAt, offset), -OVERLAP_DAYS) : first
+      progress = { done: 0, total: 0 }
+      sendProgress()
       await syncActivities(since < first ? first : since, today, await thresholdHr())
+      await importRides()
       await syncWellness(today)
-      writeMeta({ ...readMeta(), lastSyncAt: Date.now(), lastOkAt: Date.now() })
+      writeMeta({
+        ...readMeta(),
+        lastSyncAt: Date.now(),
+        lastOkAt: Date.now(),
+        ...(all ? { fullHistory: true } : {}),
+      })
       // New activities change fitness, readiness and the plan shown in the window.
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send(IPC.garminSynced)
       return status()
@@ -298,9 +437,58 @@ export function syncGarmin(): Promise<GarminStatus> {
       return { ...status(), ...errorCode(e) }
     } finally {
       syncing = undefined
+      progress = undefined
+      sendProgress()
     }
   })()
   return syncing
+}
+
+/** Activities that aren't rides here (D39), newest first. */
+function listActivities(): ExternalActivity[] {
+  const rows = getDb()
+    .prepare(
+      `select * from external_activities where ride_id is null order by started_at desc limit 5000`,
+    )
+    .all() as {
+    id: string
+    started_at: number
+    utc_offset_min: number
+    sport: string
+    name: string | null
+    duration_s: number
+    avg_hr: number | null
+    tss: number | null
+    intensity: number | null
+    zone_s: string | null
+    distance_m: number | null
+    elevation_m: number | null
+    calories: number | null
+    max_hr: number | null
+    avg_power: number | null
+    np: number | null
+    avg_speed: number | null
+  }[]
+  const opt = (v: number | null): number | undefined => v ?? undefined
+  return rows.map((r) => ({
+    id: r.id,
+    startedAt: r.started_at,
+    utcOffsetMin: r.utc_offset_min,
+    sport: r.sport,
+    name: r.name ?? undefined,
+    durationS: r.duration_s,
+    distanceM: opt(r.distance_m),
+    elevationM: opt(r.elevation_m),
+    calories: opt(r.calories),
+    avgHr: opt(r.avg_hr),
+    maxHr: opt(r.max_hr),
+    avgPowerW: opt(r.avg_power),
+    npW: opt(r.np),
+    avgSpeed: opt(r.avg_speed),
+    tss: opt(r.tss),
+    intensity: opt(r.intensity),
+    zoneS: r.zone_s ? (JSON.parse(r.zone_s) as number[]) : undefined,
+  }))
 }
 
 /** Sync shortly after start and then every few hours, while connected. */
@@ -382,6 +570,8 @@ export function registerGarminIpc(): void {
   })
 
   ipcMain.handle(IPC.garminSync, () => syncGarmin())
+  ipcMain.handle(IPC.garminSyncAll, () => syncGarmin(true))
+  ipcMain.handle(IPC.garminActivities, () => listActivities())
 
   ipcMain.handle(IPC.garminTest, async () => {
     try {

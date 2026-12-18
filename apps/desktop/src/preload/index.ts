@@ -1,5 +1,11 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
-import { IPC, type BluetoothDeviceInfo, type CyclotronApi, type UpdateStatus } from '../shared/api'
+import {
+  IPC,
+  type BluetoothDeviceInfo,
+  type CyclotronApi,
+  type GarminStatus,
+  type UpdateStatus,
+} from '../shared/api'
 
 const api: CyclotronApi = {
   app: {
@@ -20,8 +26,16 @@ const api: CyclotronApi = {
     },
     selectDevice: (id) => ipcRenderer.invoke(IPC.btSelect, id),
     cancelSelection: () => ipcRenderer.invoke(IPC.btCancel),
-    preferDevice: (nameOrAddress) => ipcRenderer.invoke(IPC.btPrefer, nameOrAddress),
+    preferDevice: (nameOrAddress, quiet) => ipcRenderer.invoke(IPC.btPrefer, nameOrAddress, quiet),
+    reconnect: (role, key) => ipcRenderer.invoke(IPC.btReconnect, role, key),
+    runDeferred: () => ipcRenderer.invoke(IPC.btRunDeferred),
     lastPicked: () => ipcRenderer.invoke(IPC.btLastPicked),
+    onClosing: (listener) => {
+      const handler = (): void => listener()
+      ipcRenderer.on(IPC.btClosing, handler)
+      return () => ipcRenderer.removeListener(IPC.btClosing, handler)
+    },
+    closed: () => ipcRenderer.send(IPC.btClosed),
   },
   ride: {
     keepAwake: (on) => ipcRenderer.invoke(IPC.rideKeepAwake, on),
@@ -52,7 +66,7 @@ const api: CyclotronApi = {
     powerCurve: (days) => ipcRenderer.invoke(IPC.analyticsPowerCurve, days),
     load: () => ipcRenderer.invoke(IPC.analyticsLoad),
     zonesByWeek: (weeks) => ipcRenderer.invoke(IPC.analyticsZonesByWeek, weeks),
-    ftpEstimate: () => ipcRenderer.invoke(IPC.analyticsFtpEstimate),
+    progress: () => ipcRenderer.invoke(IPC.analyticsProgress),
     recoRides: (days) => ipcRenderer.invoke(IPC.analyticsRecoRides, days),
     wellness: (days) => ipcRenderer.invoke(IPC.analyticsWellness, days),
   },
@@ -77,6 +91,13 @@ const api: CyclotronApi = {
       const handler = (): void => listener()
       ipcRenderer.on(IPC.garminSynced, handler)
       return () => ipcRenderer.removeListener(IPC.garminSynced, handler)
+    },
+    syncAll: () => ipcRenderer.invoke(IPC.garminSyncAll),
+    activities: () => ipcRenderer.invoke(IPC.garminActivities),
+    onProgress: (listener) => {
+      const handler = (_e: IpcRendererEvent, status: GarminStatus): void => listener(status)
+      ipcRenderer.on(IPC.garminProgress, handler)
+      return () => ipcRenderer.removeListener(IPC.garminProgress, handler)
     },
   },
   update: {

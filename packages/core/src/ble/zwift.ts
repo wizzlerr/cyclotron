@@ -151,6 +151,19 @@ export function zwiftButtons(frame: Uint8Array): Set<ZwiftButton> | undefined {
   return undefined
 }
 
+const MSG_BATTERY = 0x19
+
+/** Battery level (%) from a battery frame (`19 10 <level>`, seen from Click v2 units), else undefined. */
+export function zwiftBattery(frame: Uint8Array): number | undefined {
+  if (frame[0] !== MSG_BATTERY) return undefined
+  try {
+    const level = varint(protobufFields(frame.subarray(1)), 2)
+    return level !== undefined && level >= 0 && level <= 100 ? level : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** Turns repeated button-state frames into presses: buttons held now that weren't before. */
 export class ZwiftButtonTracker {
   private held = new Set<ZwiftButton>()

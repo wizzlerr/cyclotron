@@ -19,6 +19,8 @@
 
   $effect(() => {
     void window.cyclotron.garmin.status().then((s) => (status = s))
+    // Progress of a running sync, also one started on its own (app start, every 3 h).
+    return window.cyclotron.garmin.onProgress((s) => (status = s))
   })
 
   async function run(action: () => Promise<GarminStatus>, okText?: (s: GarminStatus) => string) {
@@ -71,8 +73,26 @@
         ? g.synced(formatDateTime(status.lastSyncAt), status.activities ?? 0)
         : g.neverSynced}
     </p>
+    {#if status.rides}<p class="muted">{g.rides(status.rides)}</p>{/if}
+    {#if status.fitFailed}<p class="muted">{g.fitFailed(status.fitFailed)}</p>{/if}
+    {#if status.syncing}
+      <p class="progress">
+        <span class="spin" aria-hidden="true"></span>
+        {g.importing(status.syncing.done, status.syncing.total)}
+      </p>
+    {/if}
     <div class="row">
-      <button class="primary" disabled={busy} onclick={sync}>{g.sync}</button>
+      <button class="primary" disabled={busy || !!status.syncing} onclick={sync}>{g.sync}</button>
+      {#if !status.fullHistory}
+        <button
+          disabled={busy || !!status.syncing}
+          onclick={() =>
+            run(
+              () => window.cyclotron.garmin.syncAll(),
+              () => g.allDone,
+            )}>{g.syncAll}</button
+        >
+      {/if}
       <button
         disabled={busy}
         onclick={() =>
@@ -96,6 +116,7 @@
       >
     </div>
     <p class="muted">{g.syncHint}</p>
+    {#if !status.fullHistory}<p class="muted">{g.syncAllHint}</p>{/if}
     <p class="muted">{g.sampleHint}</p>
     <p class="muted">{g.expiryNote}</p>
   {:else}
@@ -136,6 +157,26 @@
 </section>
 
 <style>
+  .progress {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--accent-text);
+    font-size: 0.85rem;
+  }
+  .spin {
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 50%;
+    border: 2px solid var(--accent-soft);
+    border-top-color: var(--accent);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
   .row {
     display: flex;
     flex-wrap: wrap;

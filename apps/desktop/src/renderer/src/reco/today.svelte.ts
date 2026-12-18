@@ -9,6 +9,7 @@ import {
   type Candidate,
   type DailyLoad,
   type DailyWellness,
+  type Effort,
   type Recommendation,
   type RideRecord,
   type Workout,
@@ -36,6 +37,8 @@ class Today {
   chosenMinutes = $state<number | undefined>()
   /** Type the rider picked (e.g. what the watch suggests instead of a run); undefined = auto. */
   chosenType = $state<WorkoutType | undefined>()
+  /** Effort the rider picked (a step from their level, or a level); undefined = level and form. */
+  chosenEffort = $state<Effort | undefined>()
   /** Variant of the main pick the rider switched to (id); ignored once it's no longer offered. */
   variantId = $state<string | undefined>()
   error = $state<string | undefined>()
@@ -96,6 +99,7 @@ class Today {
       planDay: this.planToday,
       planned: this.planned,
       type: this.chosenType,
+      effort: this.chosenEffort,
       // Garmin and intervals.icu wellness (E12-6, E18-4): silent unless the data looks complete.
       signals: wellnessSignals(h.wellness, h.date),
     })

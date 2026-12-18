@@ -1,15 +1,24 @@
 <script lang="ts">
-  // E9-2…E9-4, E9-6: power curve, fitness/fatigue/form, weekly time in zones, FTP estimate.
-  // Everything is computed on this computer from local rides (D19).
-  import { WORKOUT_TYPES } from '@cyclotron/core'
+  // E9-2…E9-4, E9-6, D40: totals, FTP estimate and trend, fitness/fatigue/form, training
+  // calendar, power curve, records, aerobic efficiency, sports, weekly zones, levels. Everything is
+  // computed on this computer from local rides and synced Garmin activities (D19).
+  import { ftpVerdict, WORKOUT_TYPES } from '@cyclotron/core'
   import uPlot from 'uplot'
-  import type { BestPower, DailyLoad, FtpEstimate, WeekZones } from '../../../shared/api'
+  import type {
+    BestPower,
+    DailyLoad,
+    FtpEntry,
+    PeriodTotals,
+    ProgressOverview,
+    WeekZones,
+  } from '../../../shared/api'
   import Chart from '../components/Chart.svelte'
-  import Tile from '../components/Tile.svelte'
+  import Icon from '../components/Icon.svelte'
   import { formatDate, formatNumber } from '../i18n/i18n.svelte'
   import { t } from '../i18n/t'
   import { axis, dateAxis, durationAxis, durationScale, line, series } from '../lib/chart'
-  import { durationLabel } from '../lib/format'
+  import { durationLabel, formatHours, formatKm } from '../lib/format'
+  import { go } from '../nav.svelte'
   import { profile } from '../profile.svelte'
   import { today as reco } from '../reco/today.svelte'
 
@@ -20,7 +29,8 @@
     d42: [],
   })
   let weeks = $state.raw<WeekZones[]>([])
-  let estimate = $state.raw<FtpEstimate | null>(null)
+  let overview = $state.raw<ProgressOverview | undefined>()
+  let ftpHistory = $state.raw<FtpEntry[]>([])
   let loaded = $state(false)
   let rangeDays = $state(90)
 
@@ -36,12 +46,14 @@
       a.powerCurve(90),
       a.powerCurve(42),
       a.zonesByWeek(12),
-      a.ftpEstimate(),
-    ]).then(([l, all, d90, d42, w, e]) => {
+      a.progress(),
+      window.cyclotron.ftp.history(500),
+    ]).then(([l, all, d90, d42, w, o, f]) => {
       load = l
       curves = { all, d90, d42 }
       weeks = w
-      estimate = e
+      overview = o
+      ftpHistory = f
       loaded = true
     })
   })
@@ -53,7 +65,206 @@
     { days: 0, key: 'all' },
   ] as const
 
-  const today = $derived(load.at(-1))
+  const p = $derived(t().history.progress)
+  const range = $derived(RANGES.find((r) => r.days === rangeDays)!.key)
+  const period = $derived(overview?.totals[range])
+  const estimate = $derived(overview?.estimate)
+  const verdict = $derived(estimate ? ftpVerdict(estimate.ftpW, profile.ftpW) : undefined)
+
+  /** "+12 %" change from the period before, when there was one. */
+  function change(pick: (x: PeriodTotals) => number): string | undefined {
+    const before = period?.before ? pick(period.before) : 0
+    if (!period || before <= 0) return undefined
+    const pct = Math.round(((pick(period.now) - before) / before) * 100)
+    return p.totals.vsBefore(
+      `${pct > 0 ? '+' : pct < 0 ? '−' : '±'}${formatNumber(Math.abs(pct))} %`,
+    )
+  }
+  const up = (pick: (x: PeriodTotals) => number): boolean =>
+    !!period?.before && pick(period.now) > pick(period.before)
+
+  // Training calendar: the last 52 full weeks plus this one, Monday first, one cell per day.
+  const CAL_STEPS = ['#1a222d', '#1f3b61', '#2560a8', '#3987e5', '#8cc0f5']
+  const calStep = (tss: number): number =>
+    tss <= 0 ? 0 : tss < 40 ? 1 : tss < 80 ? 2 : tss < 150 ? 3 : 4
+  const isoDate = (d: Date): string =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const calendar = $derived.by(() => {
+    const tss = new Map(load.map((d) => [d.date, d.tss]))
+    const now = new Date()
+    const monday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - ((now.getDay() + 6) % 7),
+    )
+    const todayIso = isoDate(now)
+    return Array.from({ length: 53 }, (_, w) =>
+      Array.from({ length: 7 }, (_, d) => {
+        const day = new Date(
+          monday.getFullYear(),
+          monday.getMonth(),
+          monday.getDate() - (52 - w) * 7 + d,
+        )
+        const date = isoDate(day)
+        const v = Math.round(tss.get(date) ?? 0)
+        return { date, tss: v, future: date > todayIso, ms: day.getTime() }
+      }),
+    )
+  })
+  /** Weeks in a row (ending now) with 3+ training days, and the best such run. */
+  const streak = $derived.by(() => {
+    const good = calendar.map((wk) => wk.filter((d) => d.tss > 0).length >= 3)
+    // This week still counts as part of the run if it isn't over yet.
+    let current = 0
+    for (let i = good.length - 1; i >= 0; i--) {
+      if (good[i]) current++
+      else if (i !== good.length - 1) break
+    }
+    let best = 0
+    let run = 0
+    for (const g of good) {
+      run = g ? run + 1 : 0
+      best = Math.max(best, run)
+    }
+    return { current, best }
+  })
+  const monthLabels = $derived(
+    calendar.map((wk, i) => {
+      const first = wk.find((d) => d.date.endsWith('-01') || (i === 0 && d === wk[0]))
+      return first && i > 0 ? formatDate(first.ms, { month: 'short' }) : ''
+    }),
+  )
+  const biggestWeek = $derived.by(() => {
+    let best: { tss: number; ms: number } | undefined
+    for (let i = 0; i < load.length; i++) {
+      const d = load[i]!
+      const dow = (new Date(`${d.date}T12:00:00`).getDay() + 6) % 7
+      if (dow !== 0) continue
+      const wk = load.slice(i, i + 7).reduce((s, x) => s + x.tss, 0)
+      if (!best || wk > best.tss) best = { tss: wk, ms: Date.parse(`${d.date}T12:00:00`) }
+    }
+    return best && best.tss > 0 ? best : undefined
+  })
+
+  const watt = (_u: uPlot, v: number | null): string => (v == null ? '–' : `${Math.round(v)} W`)
+  const efDay = (_u: uPlot, v: number | null): string =>
+    v == null ? '–' : formatDate(v * 1000, { dateStyle: 'medium' })
+
+  // FTP over the year: the estimate per month and the FTP setting then.
+  const monthS = (month: string): number => {
+    const [y, m] = month.split('-').map(Number)
+    return new Date(y!, m! - 1, 15).getTime() / 1000
+  }
+  const settingAt = (ms: number): number =>
+    ftpHistory.find((e) => e.date <= ms)?.ftpW ?? ftpHistory.at(-1)?.ftpW ?? profile.ftpW
+  const ftpData = $derived<uPlot.AlignedData>([
+    (overview?.ftpMonths ?? []).map((m) => monthS(m.month)),
+    (overview?.ftpMonths ?? []).map((m) => m.ftpW ?? null),
+    (overview?.ftpMonths ?? []).map((m, i, all) =>
+      i === all.length - 1 ? profile.ftpW : settingAt(monthS(m.month) * 1000 + 15 * 86400_000),
+    ),
+  ])
+  const monthValue = (_u: uPlot, v: number | null): string =>
+    v == null ? '–' : formatDate(v * 1000, { month: 'long', year: 'numeric' })
+  const ftpOptions = $derived<Options>({
+    cursor: { drag: { x: false, y: false } },
+    axes: [
+      axis({
+        values: (_u, splits) =>
+          splits.map((v) => (v == null ? '' : formatDate(v * 1000, { month: 'short' }))),
+      }),
+      axis({ label: 'W', size: 50 }),
+    ],
+    scales: {
+      y: {
+        range: (_u, min, max) => [
+          Math.floor((min - 10) / 10) * 10,
+          Math.ceil((max + 10) / 10) * 10,
+        ],
+      },
+    },
+    series: [
+      { label: t().history.history.cols.date, value: monthValue },
+      line(p.estimateSeries, series(1), {
+        value: watt,
+        points: { show: true, size: 7, fill: series(1) },
+        spanGaps: true,
+      }),
+      line(p.settingSeries, series(2), {
+        value: watt,
+        dash: [6, 4],
+        paths: uPlot.paths.stepped?.({ align: 1 }),
+      }),
+    ],
+  })
+
+  // Aerobic efficiency: one point per steady ride.
+  /** Points per ride and a rolling average over 5 rides, so the trend shows through the noise. */
+  const efData = $derived.by<uPlot.AlignedData>(() => {
+    const e = overview?.efficiency ?? []
+    const avg = e.map((_, i) => {
+      const win = e.slice(Math.max(0, i - 4), i + 1)
+      return win.reduce((s, x) => s + x.ef, 0) / win.length
+    })
+    return [e.map((x) => dayS(x.date)), e.map((x) => x.ef), avg]
+  })
+  const efChange = $derived.by(() => {
+    const e = overview?.efficiency ?? []
+    if (e.length < 4) return undefined
+    const n = Math.max(2, Math.floor(e.length / 4))
+    const avg = (xs: typeof e): number => xs.reduce((s, x) => s + x.ef, 0) / xs.length
+    const first = avg(e.slice(0, n))
+    const last = avg(e.slice(-n))
+    const weeksSpan = Math.max(1, Math.round((dayS(e.at(-1)!.date) - dayS(e[0]!.date)) / 604800))
+    const pct = Math.round(((last - first) / first) * 100)
+    return {
+      pct,
+      weeks: weeksSpan,
+      text: `${pct > 0 ? '+' : pct < 0 ? '−' : '±'}${Math.abs(pct)} %`,
+    }
+  })
+  const efOptions = $derived<Options>({
+    cursor: { drag: { x: false, y: false } },
+    axes: [
+      dateAxis(),
+      axis({
+        label: p.efficiencyAxis,
+        size: 56,
+        values: (_u, sp) => sp.map((v) => (v == null ? '' : formatNumber(v, 2))),
+      }),
+    ],
+    scales: { y: { range: (_u, min, max) => [min - 0.05, max + 0.05] } },
+    series: [
+      { label: t().history.history.cols.date, value: efDay },
+      {
+        label: p.efficiency,
+        stroke: series(3),
+        width: 0,
+        paths: () => null,
+        points: { show: true, size: 6, fill: series(3), stroke: series(3) },
+        value: (_u, v) => (v == null ? '–' : formatNumber(v, 2)),
+      },
+      line(p.efficiencyTrend, series(1), {
+        value: (_u, v) => (v == null ? '–' : formatNumber(v, 2)),
+      }),
+    ],
+  })
+
+  // Hours by sport per month, stacked.
+  type SportKey = 'indoor' | 'outdoor' | 'running' | 'other'
+  const SPORTS: { key: SportKey; color: string }[] = [
+    { key: 'indoor', color: 'var(--series-1)' },
+    { key: 'outdoor', color: 'var(--series-2)' },
+    { key: 'running', color: 'var(--series-3)' },
+    { key: 'other', color: 'var(--series-4)' },
+  ]
+  const sportMax = $derived(
+    Math.max(
+      3600,
+      ...(overview?.sports ?? []).map((m) => m.indoor + m.outdoor + m.running + m.other),
+    ),
+  )
+
   /** Local midnight of a YYYY-MM-DD date, in seconds (uPlot's time unit). */
   const dayS = (date: string): number => {
     const [y, m, d] = date.split('-').map(Number)
@@ -180,53 +391,150 @@
   const longDate = (ms: number): string => formatDate(ms, { dateStyle: 'medium' })
 </script>
 
-<h1>{t().history.progress.title}</h1>
+<header class="page-head">
+  <div>
+    <h1>{p.title}</h1>
+    <div class="sub">{p.sub}</div>
+  </div>
+  <div class="chips" role="group" aria-label={p.timeRange}>
+    {#each RANGES as r (r.days)}
+      <button
+        class="chip"
+        class:on={rangeDays === r.days}
+        aria-pressed={rangeDays === r.days}
+        onclick={() => (rangeDays = r.days)}>{p.ranges[r.key]}</button
+      >
+    {/each}
+  </div>
+</header>
 
 {#if loaded && load.length === 0}
-  <p class="muted">{t().history.progress.empty}</p>
-{:else if loaded}
-  <div class="tiles">
-    <Tile label={t().history.progress.fitness} value={today ? Math.round(today.ctl) : undefined} />
-    <Tile label={t().history.progress.fatigue} value={today ? Math.round(today.atl) : undefined} />
-    <Tile label={t().history.progress.form} value={today ? Math.round(today.tsb) : undefined} />
-    <Tile label="FTP" value={profile.ftpW} unit="W" />
+  <div class="empty">
+    <Icon name="trend" size={32} />
+    <p>{p.empty}</p>
   </div>
+{:else if loaded}
+  {#if period}
+    <section class="stats" aria-label={p.ranges[range]}>
+      <div class="stat">
+        <div class="label">{p.totals.time}</div>
+        <div class="value">{formatHours(period.now.timeS)}<small>h</small></div>
+        <div class="note" class:up={up((x) => x.timeS)}>{change((x) => x.timeS) ?? ''}</div>
+      </div>
+      <div class="stat">
+        <div class="label">{p.totals.distance}</div>
+        <div class="value">
+          {formatNumber(Math.round(period.now.distanceM / 1000))}<small>km</small>
+        </div>
+        <div class="note" class:up={up((x) => x.distanceM)}>
+          {change((x) => x.distanceM) ?? ''}
+        </div>
+      </div>
+      <div class="stat">
+        <div class="label">{p.totals.load}</div>
+        <div class="value">{formatNumber(Math.round(period.now.tss))}<small>TSS</small></div>
+        <div class="note" class:up={up((x) => x.tss)}>{change((x) => x.tss) ?? ''}</div>
+      </div>
+      <div class="stat">
+        <div class="label">{p.totals.activities}</div>
+        <div class="value">{formatNumber(period.now.rides + period.now.other)}</div>
+        <div class="note">{p.totals.split(period.now.rides, period.now.other)}</div>
+      </div>
+      <div class="stat">
+        <div class="label">{p.totals.energy}</div>
+        <div class="value">{formatNumber(Math.round(period.now.kcal))}<small>kcal</small></div>
+        <div class="note" class:up={up((x) => x.kcal)}>{change((x) => x.kcal) ?? ''}</div>
+      </div>
+    </section>
+  {/if}
 
-  {#if estimate}
-    <section class="card wide estimate">
-      <div>
-        <h2>{t().history.progress.estimateTitle(estimate.ftpW)}</h2>
-        <p class="muted">
-          {t().history.progress.estimateText(
-            String(estimate.best20W),
+  <div class="row ftp-row">
+    <section class="card">
+      <h2>{p.ftpTrend}</h2>
+      <p class="muted text">{p.ftpTrendText}</p>
+      <Chart options={ftpOptions} data={ftpData} height={230} />
+    </section>
+    <section class="card estimate">
+      <h2>{p.estimateHead}</h2>
+      {#if estimate}
+        <div class="big">
+          <span>{formatNumber(estimate.ftpW)}</span><small>W</small>
+          {#if profile.weightKg}<small class="wkg"
+              >· {formatNumber(estimate.ftpW / profile.weightKg, 1)} W/kg</small
+            >{/if}
+        </div>
+        <p class="text">
+          {p.estimateFrom(
+            formatNumber(estimate.watts),
+            durationLabel(estimate.durationS),
             estimate.rideName,
             longDate(estimate.startedAt),
           )}
         </p>
-      </div>
-      {#if estimate.ftpW !== profile.ftpW}
-        <button onclick={() => profile.setFtp(estimate!.ftpW, 'estimate')}>
-          {t().history.progress.useFtp(estimate.ftpW)}
-        </button>
+        {#if verdict}<p class="verdict {verdict}">{p.verdict[verdict]}</p>{/if}
+        <div class="actions">
+          {#if verdict === 'higher'}
+            <button class="primary" onclick={() => profile.setFtp(estimate!.ftpW, 'estimate')}>
+              {p.useFtp(estimate.ftpW)}
+            </button>
+          {/if}
+          {#if verdict === 'lower'}
+            <button class="primary" onclick={() => go('workouts')}>{p.rampTest}</button>
+          {/if}
+        </div>
+      {:else}
+        <p class="muted text">{p.noEstimate}</p>
+        <div class="actions">
+          <button onclick={() => go('workouts')}>{p.rampTest}</button>
+        </div>
       {/if}
     </section>
-  {/if}
+  </div>
 
   <section class="card wide">
-    <div class="title">
-      <h2>{t().history.progress.loadTitle}</h2>
-      <div class="ranges" role="group" aria-label={t().history.progress.timeRange}>
-        {#each RANGES as r (r.days)}
-          <button class:on={rangeDays === r.days} onclick={() => (rangeDays = r.days)}>
-            {t().history.progress.ranges[r.key]}
-          </button>
-        {/each}
-      </div>
-    </div>
+    <h2>{t().history.progress.loadTitle}</h2>
     <p class="muted">{t().history.progress.loadText}</p>
     <Chart options={loadOptions} data={loadData} height={240} />
     <h3>{t().history.progress.dailyStress}</h3>
     <Chart options={tssOptions} data={tssData} height={110} />
+  </section>
+
+  <section class="card wide">
+    <div class="title">
+      <h2>{p.calendar}</h2>
+      {#if streak.best > 0}<span class="streak"
+          ><Icon name="flame" size={15} />{p.streak(streak.current, streak.best)}</span
+        >{/if}
+    </div>
+    <p class="muted text">{p.calendarText}</p>
+    <div class="cal-scroll">
+      <div class="cal">
+        <div class="cal-months">
+          {#each monthLabels as m, i (i)}<span>{m}</span>{/each}
+        </div>
+        <div class="cal-days">
+          {#each calendar as wk, i (i)}
+            <div class="cal-week">
+              {#each wk as d (d.date)}
+                <span
+                  class="cell"
+                  class:future={d.future}
+                  style:background={d.future ? 'transparent' : CAL_STEPS[calStep(d.tss)]}
+                  title={d.future
+                    ? undefined
+                    : p.dayTip(formatDate(d.ms, { dateStyle: 'medium' }), d.tss)}
+                ></span>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      </div>
+    </div>
+    <div class="cal-legend">
+      {p.rest}
+      {#each CAL_STEPS as c (c)}<span class="cell" style:background={c}></span>{/each}
+      {p.calLegendHigh}
+    </div>
   </section>
 
   <div class="row">
@@ -245,11 +553,14 @@
           <tbody>
             {#each KEY_DURATIONS as d (d)}
               {@const best = curves.all.find((p) => p.durationS === d)}
+              {@const fresh =
+                best && curves.d42.find((x) => x.durationS === d)?.rideId === best.rideId}
               <tr>
                 <td class="left">{durationLabel(d)}</td>
                 <td>{best ? `${Math.round(best.watts)} W` : '–'}</td>
                 <td class="left muted">
                   {best ? `${best.rideName}, ${longDate(best.startedAt)}` : ''}
+                  {#if fresh}<span class="badge accent">{p.newBest}</span>{/if}
                 </td>
               </tr>
             {/each}
@@ -259,6 +570,130 @@
         <p class="muted">{t().history.progress.noPower}</p>
       {/if}
     </section>
+
+    {#if overview}
+      {@const r = overview.records}
+      <section class="card">
+        <h2>{p.records}</h2>
+        <table class="records">
+          <thead>
+            <tr>
+              <th class="left">{p.record}</th>
+              <th>{p.best}</th>
+              <th class="left">{p.when}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each [5, 60, 300, 1200] as d (d)}
+              {@const best = curves.all.find((x) => x.durationS === d)}
+              {#if best}
+                <tr>
+                  <td class="left">{durationLabel(d)}</td>
+                  <td>{Math.round(best.watts)} W</td>
+                  <td class="left muted">{longDate(best.startedAt)}</td>
+                </tr>
+              {/if}
+            {/each}
+            {#if r.longest}
+              <tr>
+                <td class="left">{p.recordNames.longest}</td>
+                <td>{formatHours(r.longest.value)} h</td>
+                <td class="left muted">{r.longest.name}, {longDate(r.longest.startedAt)}</td>
+              </tr>
+            {/if}
+            {#if r.farthest}
+              <tr>
+                <td class="left">{p.recordNames.farthest}</td>
+                <td>{formatKm(r.farthest.value)}</td>
+                <td class="left muted">{r.farthest.name}, {longDate(r.farthest.startedAt)}</td>
+              </tr>
+            {/if}
+            {#if r.biggestTss}
+              <tr>
+                <td class="left">{p.recordNames.biggestTss}</td>
+                <td>{formatNumber(Math.round(r.biggestTss.value))} TSS</td>
+                <td class="left muted">{r.biggestTss.name}, {longDate(r.biggestTss.startedAt)}</td>
+              </tr>
+            {/if}
+            {#if r.mostClimbing}
+              <tr>
+                <td class="left">{p.recordNames.mostClimbing}</td>
+                <td>{formatNumber(Math.round(r.mostClimbing.value))} m</td>
+                <td class="left muted">
+                  {r.mostClimbing.name}, {longDate(r.mostClimbing.startedAt)}
+                </td>
+              </tr>
+            {/if}
+            {#if biggestWeek}
+              <tr>
+                <td class="left">{p.recordNames.biggestWeek}</td>
+                <td>{formatNumber(Math.round(biggestWeek.tss))} TSS</td>
+                <td class="left muted">{p.weekFrom(longDate(biggestWeek.ms))}</td>
+              </tr>
+            {/if}
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>{p.efficiency}</h2>
+        <p class="muted text">{p.efficiencyText}</p>
+        {#if overview.efficiency.length > 1}
+          {#if efChange}
+            <div class="big small">
+              <span>{formatNumber(overview.efficiency.at(-1)!.ef, 2)}</span>
+              <small class:up={efChange.pct > 0}
+                >{p.efficiencyChange(efChange.text, efChange.weeks)}</small
+              >
+            </div>
+          {/if}
+          <Chart options={efOptions} data={efData} height={170} />
+        {:else}
+          <p class="muted">{p.noEfficiency}</p>
+        {/if}
+        {#if overview.decoupling}
+          {@const dc = overview.decoupling}
+          <p class="drift">
+            {p.drift(`${formatNumber(dc.value * 100, 1)} %`, dc.rideName)}
+            <span class:ok={dc.value < 0.05} class:warn={dc.value >= 0.05}
+              >· {dc.value < 0.05 ? p.driftGood : p.driftHigh}</span
+            >
+          </p>
+        {/if}
+      </section>
+
+      <section class="card">
+        <h2>{p.sports}</h2>
+        <p class="muted text">{p.sportsText}</p>
+        <ul class="legend">
+          {#each SPORTS as sp (sp.key)}
+            <li><span class="swatch" style:background={sp.color}></span>{p.sportNames[sp.key]}</li>
+          {/each}
+        </ul>
+        <div class="weeks sports">
+          {#each overview.sports as m (m.month)}
+            {@const total = m.indoor + m.outdoor + m.running + m.other}
+            <div
+              class="week"
+              title={`${formatDate(monthS(m.month) * 1000, { month: 'long', year: 'numeric' })}: ${SPORTS.map((sp) => `${p.sportNames[sp.key]} ${formatHours(m[sp.key])} h`).join(', ')}`}
+            >
+              <span class="bar-total">{total > 0 ? formatHours(total) : ''}</span>
+              <div class="stack">
+                {#each SPORTS as sp (sp.key)}
+                  {#if m[sp.key] > 0}
+                    <span style:height="{(m[sp.key] / sportMax) * 100}%" style:background={sp.color}
+                    ></span>
+                  {/if}
+                {/each}
+              </div>
+              <span class="week-label"
+                >{formatDate(monthS(m.month) * 1000, { month: 'short' })}</span
+              >
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/if}
 
     <section class="card">
       <h2>{t().history.progress.zonesTitle}</h2>
@@ -334,7 +769,7 @@
   }
   .level-track {
     height: 0.6rem;
-    background: var(--grid);
+    background: var(--inset);
     border-radius: 4px;
     overflow: hidden;
   }
@@ -348,42 +783,191 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(clamp(12rem, 10vw, 22rem), 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-  }
   .wide {
     max-width: none;
   }
+  .text {
+    font-size: 0.85rem;
+    margin: -0.25rem 0 0.75rem;
+  }
+  .ftp-row {
+    grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
+    margin-bottom: 1rem;
+  }
+  @media (max-width: 1100px) {
+    .ftp-row {
+      grid-template-columns: 1fr;
+    }
+  }
   .estimate {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+    flex-direction: column;
   }
-  .estimate button {
-    white-space: nowrap;
+  .big {
+    display: flex;
+    align-items: baseline;
+    gap: 0.4rem;
+    margin: 0.25rem 0 0.75rem;
   }
-  .estimate h2,
-  .estimate p {
-    margin: 0 0 0.25rem;
+  .big span {
+    font-family: var(--font-display);
+    font-size: 3rem;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .big small {
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  .big.small span {
+    font-size: 2rem;
+  }
+  .big small.up {
+    color: var(--ok);
+  }
+  .estimate .text {
+    margin: 0 0 0.6rem;
+    color: var(--fg-2);
+    line-height: 1.5;
+  }
+  .verdict {
+    margin: 0 0 1rem;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-sm);
+    background: var(--inset);
+    color: var(--fg-2);
+  }
+  .verdict.higher {
+    background: rgb(111 208 140 / 0.1);
+    color: var(--ok);
+  }
+  .actions {
+    margin-top: auto;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
   }
   .title {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
   }
-  .ranges {
-    display: flex;
-    gap: 0.25rem;
+  .streak {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    color: var(--fg-2);
   }
-  .ranges button.on {
-    background: var(--z2);
-    color: var(--bg);
+  .streak :global(svg) {
+    color: var(--z5);
+  }
+  .cal-scroll {
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+  }
+  .cal {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .cal-months,
+  .cal-days {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 14px;
+    gap: 3px;
+  }
+  .cal-months span {
+    font-size: 0.68rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: visible;
+    height: 1em;
+  }
+  .cal-week {
+    display: grid;
+    grid-template-rows: repeat(7, 14px);
+    gap: 3px;
+  }
+  .cell {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+  }
+  .cell.future {
+    outline: 1px dashed var(--border);
+    outline-offset: -1px;
+  }
+  .cal-legend {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 0.75rem;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .cal-legend .cell {
+    width: 12px;
+    height: 12px;
+  }
+  .cal-legend .cell:first-of-type {
+    margin-left: 0.3rem;
+  }
+  .cal-legend .cell:last-of-type {
+    margin-right: 0.3rem;
+  }
+  .records {
+    width: 100%;
+    margin-top: 0;
+  }
+  .records td {
+    border-bottom: 1px solid var(--border);
+    padding: 0.55rem 0.5rem;
+  }
+  .records tr:last-child td {
+    border-bottom: none;
+  }
+  .badge {
+    margin-left: 0.4rem;
+  }
+  .drift {
+    font-size: 0.85rem;
+    color: var(--fg-2);
+    margin: 0.75rem 0 0;
+  }
+  .drift .ok {
+    color: var(--ok);
+  }
+  .drift .warn {
+    color: var(--warn);
+  }
+  .bar-total {
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-align: center;
+    min-height: 1em;
+    font-variant-numeric: tabular-nums;
+  }
+  .sports {
+    height: 12rem;
+  }
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 4rem 1rem;
+    text-align: center;
+    color: var(--muted);
+    max-width: 32rem;
+    margin: 0 auto;
   }
   h3 {
     font-size: 0.9rem;
@@ -397,11 +981,13 @@
   .row .card {
     max-width: none;
     margin: 0;
+    min-width: 0;
   }
   table {
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
     margin-top: 0.75rem;
+    font-size: 0.85rem;
   }
   th,
   td {

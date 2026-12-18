@@ -429,7 +429,7 @@
     border-radius: 50%;
   }
   .on {
-    outline: 2px solid var(--series-1);
+    outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
   .small {

@@ -11,7 +11,7 @@ import { bleTrace } from './diag'
 
 export async function saveDiagnosticReport(): Promise<string | null> {
   const t = devices.trainer
-  return window.cyclotron.diag.saveReport({
+  const report = {
     devices: {
       trainer: t && {
         kind: t.kind,
@@ -25,6 +25,8 @@ export async function saveDiagnosticReport(): Promise<string | null> {
       },
       heartRate: devices.heartRate && { name: devices.heartRate.name, bpm: devices.bpm },
       remembered: devices.remembered,
+      controllers: devices.controllers.map((c) => ({ label: c.label, address: c.address })),
+      rememberedControllers: devices.rememberedControllers,
       lastError: devices.error,
     },
     settings: {
@@ -48,5 +50,8 @@ export async function saveDiagnosticReport(): Promise<string | null> {
         notice: ride.notice?.(),
       },
     },
-  })
+  }
+  // Plain copy: reactive state (e.g. `devices.remembered`, a Svelte proxy) can't be cloned
+  // across IPC, which made every save fail with "An object could not be cloned".
+  return window.cyclotron.diag.saveReport(JSON.parse(JSON.stringify(report)) as typeof report)
 }

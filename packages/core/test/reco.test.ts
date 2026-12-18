@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addDays,
   BUILTIN_WORKOUTS,
+  EFFORT_SHIFTS,
   progressionLevels,
   readinessFor,
   recommend,
@@ -232,6 +233,29 @@ describe('recommend', () => {
     const none = recommend(input({ type: 'vo2max', minutes: 15 }))
     expect(none.main).toBeUndefined()
     expect(none.reasons).toContainEqual({ code: 'noFit', type: 'vo2max', minutes: 15 })
+  })
+
+  it("aims at a chosen effort: levels from the rider's own, or a workout level", () => {
+    const at = (effort: RecoInput['effort'], over: Partial<RecoInput> = {}) =>
+      recommend(input({ type: 'threshold', minutes: 60, load: load(10), effort, ...over }))
+    const steps = EFFORT_SHIFTS.map((shift) => at({ shift }).main!.difficulty)
+    for (let i = 1; i < steps.length; i++) expect(steps[i]!).toBeGreaterThanOrEqual(steps[i - 1]!)
+    expect(steps.at(-1)! - steps[0]!).toBeGreaterThan(3)
+    // The middle step is the rider's level, whatever their form.
+    const level = at({ shift: 0 }).levels.threshold
+    expect(Math.abs(at({ shift: 0 }).main!.difficulty - level)).toBeLessThanOrEqual(0.6)
+    expect(at({ shift: 0 }, { load: load(-15) }).main!.difficulty).toBeCloseTo(
+      at({ shift: 0 }).main!.difficulty,
+    )
+    // A level asked for directly, clamped to 1–10.
+    expect(Math.abs(at({ level: 7 }).main!.difficulty - 7)).toBeLessThanOrEqual(0.6)
+    expect(at({ level: 40 }).main).toEqual(at({ level: 10 }).main)
+    expect(at({ shift: 2 }).reasons).toContainEqual({ code: 'chosenEffort', effort: { shift: 2 } })
+    // Readiness still chooses the type and can suggest rest.
+    const tired = recommend(input({ effort: { shift: 3 }, load: load(-30) }))
+    expect(tired.rest).toBe(true)
+    expect(tired.main!.type).toBe('recovery')
+    expect(tired.easier?.difficulty ?? 0).toBeLessThan(tired.main!.difficulty)
   })
 
   it('offers variants of the main pick: same type, about as hard, different shapes', () => {

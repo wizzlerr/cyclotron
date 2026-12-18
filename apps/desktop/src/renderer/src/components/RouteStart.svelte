@@ -132,8 +132,8 @@
     border-radius: 0 4px 4px 0;
   }
   .seg button.on {
-    background: var(--series-1);
-    color: var(--bg);
+    background: var(--accent);
+    color: var(--accent-fg);
   }
   .start {
     display: flex;
@@ -146,7 +146,7 @@
   .link {
     background: none;
     border: none;
-    color: var(--series-1);
+    color: var(--accent);
     padding: 0;
   }
   .summary {

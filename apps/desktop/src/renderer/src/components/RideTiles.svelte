@@ -733,7 +733,7 @@
     outline-style: solid;
   }
   .editing .cell.selected {
-    outline: 2px solid var(--series-1);
+    outline: 2px solid var(--accent);
   }
   .cell.dragging {
     opacity: 0.7;
@@ -774,8 +774,8 @@
     width: 1.1rem;
     height: 1.1rem;
     cursor: nwse-resize;
-    border-right: 3px solid var(--series-1);
-    border-bottom: 3px solid var(--series-1);
+    border-right: 3px solid var(--accent);
+    border-bottom: 3px solid var(--accent);
     border-bottom-right-radius: 8px;
   }
   .toolbar {
@@ -794,7 +794,7 @@
     padding: 0.1rem 0.5rem;
   }
   .sel {
-    outline: 2px solid var(--series-1);
+    outline: 2px solid var(--accent);
   }
   .check {
     margin-left: 0;

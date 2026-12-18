@@ -51,6 +51,12 @@ export interface ReadinessSignal {
 }
 
 /** A workout the engine may pick (built-in or the rider's own; not FTP tests). */
+/**
+ * How hard the rider wants today's ride (the Today card): `shift` levels from their own level
+ * for the type (−3 … +3, see `EFFORT_SHIFTS`), or a workout `level` (1–10, as `difficulty`).
+ */
+export type Effort = { shift: number } | { level: number }
+
 export interface Candidate {
   id: string
   type: WorkoutType
@@ -90,6 +96,7 @@ export type Reason =
   | { code: 'externalPlan' }
   /** The rider chose today's type (`RecoInput.type`). */
   | { code: 'chosenType'; type: WorkoutType }
+  | { code: 'chosenEffort'; effort: Effort }
 
 export interface Pick {
   id: string

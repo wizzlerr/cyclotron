@@ -195,6 +195,6 @@
     font-size: 0.85rem;
   }
   .toggles .on {
-    outline: 2px solid var(--series-1);
+    outline: 2px solid var(--accent);
   }
 </style>

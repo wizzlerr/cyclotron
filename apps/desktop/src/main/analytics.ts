@@ -20,7 +20,6 @@ import { BrowserWindow, dialog, ipcMain } from 'electron'
 import {
   IPC,
   type BestPower,
-  type FtpEstimate,
   type ImportResult,
   type RecoRide,
   type RideDetail,
@@ -29,12 +28,12 @@ import {
 } from '../shared/api'
 import { getDb, getSetting, transaction } from './db'
 import { errorText, strings } from './i18n'
+import { progressOverview } from './progress'
 import { fitFolder, int, rideRow, toRide, toSample, type SampleRow } from './rides'
 
 // History and analytics (E9, DESIGN.md §4.4, D19). Per-ride aggregates are computed once when a
 // ride is saved, with the same core code the server will use (E8); queries then only read them.
 
-const ESTIMATE_DAYS = 90
 const DEFAULT_FTP_W = 200
 /** Rides starting this close together are the same ride (re-import of the same file). */
 const SAME_RIDE_MS = 60_000
@@ -44,7 +43,7 @@ export function computeAggregates(rideId: number): void {
   const db = getDb()
   const ride = rideRow(rideId)
   if (!ride) return
-  if (ride.source === 'import') addImportLaps(rideId, ride.fit_path)
+  if (ride.source !== 'recorded') addImportLaps(rideId, ride.fit_path)
   const rows = db
     .prepare('select power, target, segment, paused from ride_samples where ride_id = ? order by t')
     .all(rideId) as {
@@ -207,7 +206,8 @@ export function registerAnalyticsIpc(): void {
       db
         .prepare(
           `select started_at, utc_offset_min, duration_s, tss, intensity, zone_s
-             from external_activities where started_at >= ? and tss is not null`,
+             from external_activities
+            where started_at >= ? and tss is not null and ride_id is null`,
         )
         .all(since) as {
         started_at: number
@@ -269,25 +269,7 @@ export function registerAnalyticsIpc(): void {
     return [...out].map(([weekStart, seconds]) => ({ weekStart, seconds }))
   })
 
-  ipcMain.handle(IPC.analyticsFtpEstimate, (): FtpEstimate | null => {
-    const row = getDb()
-      .prepare(
-        `select c.watts, r.id, r.started_at, r.workout_name
-           from ride_power_curve c join rides r on r.id = c.ride_id
-          where c.duration_s = 1200 and r.status = 'finished' and r.started_at >= ?
-          order by c.watts desc limit 1`,
-      )
-      .get(Date.now() - ESTIMATE_DAYS * 86_400_000) as
-      { watts: number; id: number; started_at: number; workout_name: string } | undefined
-    if (!row) return null
-    return {
-      ftpW: Math.round(row.watts * 0.95),
-      best20W: Math.round(row.watts),
-      rideId: row.id,
-      startedAt: row.started_at,
-      rideName: row.workout_name,
-    }
-  })
+  ipcMain.handle(IPC.analyticsProgress, () => progressOverview())
 
   ipcMain.handle(IPC.ridesImportFit, async (event): Promise<ImportResult> => {
     const win = BrowserWindow.fromWebContents(event.sender)
@@ -317,20 +299,44 @@ export function registerAnalyticsIpc(): void {
 
 /** Adds one FIT file to the history; returns why it was skipped, if it was. */
 async function importFitFile(path: string): Promise<string | undefined> {
-  const activity = decodeFitActivity(new Uint8Array(await readFile(path)))
-  if (activity.sport && activity.sport !== 'cycling') return strings().notARide(activity.sport)
+  const r = await importActivity({
+    bytes: new Uint8Array(await readFile(path)),
+    name: rideName(path),
+    source: 'import',
+    keep: () => keepCopy(path),
+  })
+  return 'skipped' in r ? r.skipped : undefined
+}
+
+export type ImportOutcome = { rideId: number } | { skipped: string; duplicateOf?: number }
+
+/**
+ * Adds a ride from a FIT file's bytes: a file the rider picked, or a Garmin ride (D39). `keep`
+ * stores the file once it's known to be a new ride and returns where it went.
+ */
+export async function importActivity(i: {
+  bytes: Uint8Array
+  name: string
+  source: 'import' | 'garmin'
+  externalId?: string
+  keep: () => Promise<string>
+}): Promise<ImportOutcome> {
+  const activity = decodeFitActivity(i.bytes)
+  if (activity.sport && activity.sport !== 'cycling') {
+    return { skipped: strings().notARide(activity.sport) }
+  }
   const db = getDb()
   const duplicate = db
     .prepare('select id from rides where abs(started_at - ?) < ? limit 1')
-    .get(activity.startedAtMs, SAME_RIDE_MS)
-  if (duplicate) return strings().duplicate
+    .get(activity.startedAtMs, SAME_RIDE_MS) as { id: number } | undefined
+  if (duplicate) return { skipped: strings().duplicate, duplicateOf: duplicate.id }
 
   const startedAt = activity.startedAtMs
   const utcOffsetMin = activity.utcOffsetMin ?? -new Date(startedAt).getTimezoneOffset()
   const ftpW = activity.ftpW ?? ftpAt(startedAt)
   const samples = activity.samples
   const s = summarizeRide(samples, ftpW)
-  const fitPath = await keepCopy(path)
+  const fitPath = await i.keep()
 
   let rideId = 0
   transaction(db, () => {
@@ -338,14 +344,14 @@ async function importFitFile(path: string): Promise<string | undefined> {
       .prepare(
         `insert into rides (started_at, utc_offset_min, ended_at, status, workout_id, workout_name,
            ftp_at_ride, duration_s, timer_s, avg_power, np, intensity, tss, kj, avg_hr, max_hr,
-           distance_m, fit_path, source)
-         values (?, ?, ?, 'finished', 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import')`,
+           distance_m, fit_path, source, external_id)
+         values (?, ?, ?, 'finished', 'import', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         startedAt,
         utcOffsetMin,
         startedAt + s.elapsedS * 1000,
-        rideName(path),
+        i.name,
         ftpW,
         s.elapsedS,
         s.timerS,
@@ -358,12 +364,14 @@ async function importFitFile(path: string): Promise<string | undefined> {
         s.maxHeartRateBpm ?? null,
         s.distanceM,
         fitPath,
+        i.source,
+        i.externalId ?? null,
       )
     rideId = Number(r.lastInsertRowid)
     insertSamples(rideId, samples)
   })
   computeAggregates(rideId)
-  return undefined
+  return { rideId }
 }
 
 function insertSamples(rideId: number, samples: readonly RideSample[]): void {
@@ -431,7 +439,8 @@ function tssByDay(): Map<string, number> {
     .prepare(
       `select started_at, utc_offset_min, tss from rides where status = 'finished'
        union all
-       select started_at, utc_offset_min, tss from external_activities where tss is not null`,
+       select started_at, utc_offset_min, tss from external_activities
+        where tss is not null and ride_id is null`,
     )
     .all() as { started_at: number; utc_offset_min: number; tss: number | null }[]
   const out = new Map<string, number>()

@@ -2,6 +2,54 @@
 
 ## Unreleased
 
+**New**
+
+- Home fits the window without scrolling: today's pick on the left (choices and reasons beside
+  the workouts), this week's plan on the right. On 4K screens it scales up, on a 13" MacBook it
+  scales down to fit.
+- 12 new flat and rolling routes: Longchamp, Bois de Vincennes and the Vallée de Chevreuse
+  (Paris); the Amstel, Waterland, the Oosterschelde barrier and the South Limburg hills
+  (Netherlands); Richmond Park and the Thames Valley (London); Bruges – Sluis, the Leie and the
+  Flemish Ardennes (Belgium).
+- Effort on the Today card: seven steps from "Much easier" to "Much harder" than your level for
+  the type, or type a workout level (1–10). Your form still picks the type and can still suggest
+  rest.
+- A new look: darker, calmer screens with one bright accent, new fonts and icons, stat tiles on
+  Home, History, Progress and the ride pages. Your Ride screen layout and its colours stay as
+  they were.
+- History shows your Garmin activities too, grouped by month, with a sport filter and search.
+  Garmin rides you didn't record in Cyclotron come in as full rides (power curve, FTP, levels)
+  from their original files; runs, walks and gym sessions show as simple entries. Settings →
+  Garmin has "Import all history" to pull every activity once.
+- Progress has much more: totals against the period before, FTP over the year, a training
+  calendar with your streak, new power bests, records, aerobic efficiency and drift, and hours
+  by sport.
+
+**Fixed**
+
+- Flat routes no longer show an average grade of "-0.0 %".
+- The FTP estimate no longer reads low when you ride intervals: it now uses every best effort
+  from 3 minutes up instead of only the best 20 minutes, and it never suggests lowering your
+  FTP (it suggests a test instead).
+- Both halves of a Zwift Click v2 can be connected at once: the second used to replace the first,
+  because the controller's address was lost and both halves have the same name. Controllers are
+  now told apart by address.
+- Settings → Controllers shows each unit's state: connected or reconnecting, battery, presses
+  received, and a warning when a unit sends status but no presses (newer Click v2 firmware can
+  stop sending presses).
+- Remembered devices (trainer, heart-rate strap, controllers) connect by themselves when the app
+  starts, and a controller that fell asleep reconnects by itself when you wake it.
+- Controllers are disconnected cleanly when you disconnect them or close the app.
+- A press on one Click v2 half no longer counts on the other half too (Windows can deliver one
+  unit's notifications to both).
+- A controller that reports on its own and then goes quiet for 30 s is reconnected, even when
+  Windows doesn't report the drop.
+- Outside the Ride screen, Y and Z step through the buttons and A starts the highlight, so a
+  controller without a D-pad (a Click v2's right half) can get around the app.
+- The device picker hides unnamed and "Unknown or Unsupported Device" entries by default.
+- "Save diagnostic report" works again (it failed silently), and the report now lists the
+  connected controllers.
+
 ## 0.8.0 (2026-11-26)
 
 **Fixed**
