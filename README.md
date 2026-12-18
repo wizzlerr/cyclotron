@@ -21,7 +21,7 @@ On the release page, open **Assets** and pick the file for your computer:
 
 Then see [Install](#install) for the first start. No account or sign-up needed.
 
-![Cyclotron: home, workouts, routes and a ride on Alpe d'Huez](docs/images/demo.gif)
+![Cyclotron: home, workouts, routes, a ride on the Lac d'Annecy loop, progress and history](docs/images/demo.gif)
 
 > **Status: early (v0.3).** It is used for real rides on a Wahoo KICKR CORE 2 on Windows. Other
 > FTMS trainers should work but haven't been tested. macOS and Linux builds are produced by CI
@@ -100,9 +100,13 @@ gaming graphics card needed. You can turn the world off completely in Settings.
 
 ![Routes](docs/images/routes.png)
 
-![Choosing a route for a workout](docs/images/route-picker.png)
+![Choosing a workout for a route, with the start point and direction](docs/images/route-picker.png)
 
 ![Ride details: power, heart rate, power curve and time in zones](docs/images/ride-detail.png)
+
+![History: rides and Garmin activities, grouped by month](docs/images/history.png)
+
+![Progress: totals, FTP over the year, fitness, fatigue and form](docs/images/progress.png)
 
 ## How it compares
 
