@@ -36,8 +36,12 @@ jobs:
           # This version's section of CHANGELOG.md: from its "## <version>" heading to the next "## ".
           awk -v v="$version" '/^## / { on = index($0, "## " v " ") == 1 || $0 == "## " v; next } on' \
             CHANGELOG.md > notes.md
-          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+          # A re-release (`pnpm release redo`) keeps the existing release and refreshes its notes.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Cyclotron $version" --notes-file notes.md
+          fi
 
   build:
     needs: draft

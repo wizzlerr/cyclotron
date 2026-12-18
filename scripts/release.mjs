@@ -3,7 +3,12 @@
 // workflow, which builds the installers into a draft GitHub release with those notes.
 // If a local `development` branch exists, master is then merged back into it.
 //
-//   pnpm release patch|minor|major|X.Y.Z [--dry-run] [--no-push]
+// `redo` re-releases the current version: notes written under "Unreleased" since then are added to
+// its section (and committed), the tag is moved to master's head and force-pushed, so the Release
+// workflow builds it again, replaces the files in the existing GitHub release and refreshes its
+// notes. A published release stays published.
+//
+//   pnpm release patch|minor|major|X.Y.Z|redo [--dry-run] [--no-push]
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -18,6 +23,8 @@ const args = process.argv.slice(2)
 const dryRun = args.includes('--dry-run')
 const push = !args.includes('--no-push')
 const bump = args.find((a) => !a.startsWith('--'))
+const redo = bump === 'redo'
+const USAGE = 'usage: pnpm release patch|minor|major|X.Y.Z|redo [--dry-run] [--no-push]'
 
 function fail(message) {
   console.error(`release: ${message}`)
@@ -45,7 +52,7 @@ function nextVersion(current, how) {
     case 'patch':
       return `${major}.${minor}.${patch + 1}`
     default:
-      fail('usage: pnpm release patch|minor|major|X.Y.Z [--dry-run] [--no-push]')
+      fail(USAGE)
   }
 }
 
@@ -58,9 +65,9 @@ const isNewer = (a, b) => {
 // Checks first; nothing is changed until they all pass.
 const pkgText = readFileSync(PACKAGE, 'utf8')
 const current = JSON.parse(pkgText).version
-const version = nextVersion(current, bump)
+const version = redo ? current : nextVersion(current, bump)
 const tag = `v${version}`
-if (!isNewer(version, current)) fail(`${version} isn't newer than the current ${current}`)
+if (!redo && !isNewer(version, current)) fail(`${version} isn't newer than the current ${current}`)
 
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD')
 if (branch !== RELEASE_BRANCH) {
@@ -71,9 +78,11 @@ if (git('status', '--porcelain')) fail('commit or stash your changes first')
 git('fetch', '--quiet', '--tags', 'origin')
 const behind = Number(git('rev-list', '--count', `${RELEASE_BRANCH}..origin/${RELEASE_BRANCH}`))
 if (behind > 0) fail(`${RELEASE_BRANCH} is ${behind} commit(s) behind origin, pull first`)
-if (git('tag', '--list', tag)) fail(`tag ${tag} already exists`)
-if (git('ls-remote', '--tags', 'origin', `refs/tags/${tag}`))
-  fail(`tag ${tag} is already on origin`)
+const tagHere = Boolean(git('tag', '--list', tag))
+const tagThere = Boolean(git('ls-remote', '--tags', 'origin', `refs/tags/${tag}`))
+if (redo && !tagHere && !tagThere) fail(`${tag} was never released, nothing to redo`)
+if (!redo && tagHere) fail(`tag ${tag} already exists (to release it again: pnpm release redo)`)
+if (!redo && tagThere) fail(`tag ${tag} is already on origin (to release it again: pnpm release redo)`)
 
 const changelog = readFileSync(CHANGELOG, 'utf8').replace(/\r\n/g, '\n')
 const start = changelog.indexOf(`\n${UNRELEASED}\n`)
@@ -81,7 +90,39 @@ if (start < 0) fail(`${CHANGELOG} has no "${UNRELEASED}" section`)
 const bodyStart = start + UNRELEASED.length + 2
 const nextHeading = changelog.indexOf('\n## ', bodyStart)
 const notes = changelog.slice(bodyStart, nextHeading < 0 ? undefined : nextHeading).trim()
-if (!notes) fail(`the "${UNRELEASED}" section of ${CHANGELOG} is empty: write the release notes`)
+if (!notes && !redo)
+  fail(`the "${UNRELEASED}" section of ${CHANGELOG} is empty: write the release notes`)
+
+if (redo) {
+  // This version's section must be the one right below "Unreleased".
+  const heading = new RegExp(`^## ${version.replace(/\./g, '\\.')}( |$)`)
+  if (nextHeading < 0 || !heading.test(changelog.slice(nextHeading + 1)))
+    fail(`${CHANGELOG} has no "## ${version}" section right below "${UNRELEASED}"`)
+  const sectionEnd = changelog.indexOf('\n## ', nextHeading + 1)
+  const section = changelog.slice(nextHeading + 1, sectionEnd < 0 ? undefined : sectionEnd).trimEnd()
+
+  console.log(`Releasing ${tag} again from ${git('rev-parse', '--short', 'HEAD')}`)
+  if (notes) {
+    console.log(`\nAdding to the ${version} notes:\n\n${notes}\n`)
+    const newChangelog =
+      changelog.slice(0, start) +
+      `\n${UNRELEASED}\n\n${section}\n\n${notes}\n` +
+      (sectionEnd < 0 ? '' : changelog.slice(sectionEnd))
+    if (!dryRun) writeFileSync(CHANGELOG, newChangelog)
+    console.log(`${dryRun ? '[dry run] ' : ''}updated ${CHANGELOG}`)
+    step('commit', '-m', `Release ${tag} again`, '--', CHANGELOG)
+  }
+  step('tag', '-f', '-a', tag, '-m', `Cyclotron ${version}`)
+  // The "+" force-moves the tag on origin; the branch still only fast-forwards.
+  if (push) step('push', '--atomic', 'origin', RELEASE_BRANCH, `+refs/tags/${tag}:refs/tags/${tag}`)
+  mergeIntoDev()
+  console.log(
+    push
+      ? `\nDone. The Release workflow is rebuilding ${tag} into its existing GitHub release.`
+      : `\nDone locally. Push with: git push --atomic origin ${RELEASE_BRANCH} +refs/tags/${tag}:refs/tags/${tag}`,
+  )
+  process.exit(0)
+}
 
 // Local date, like the other changelog headings.
 const now = new Date()
@@ -108,8 +149,17 @@ step('tag', '-a', tag, '-m', `Cyclotron ${version}`)
 // Atomic: the branch and the tag land together or not at all.
 if (push) step('push', '--atomic', 'origin', RELEASE_BRANCH, tag)
 
-// Bring the release commit into the development branch, so the next merge to master is clean.
-if (git('branch', '--list', DEV_BRANCH)) {
+mergeIntoDev()
+
+console.log(
+  push
+    ? `\nDone. The Release workflow is building ${tag}; publish the draft on GitHub when it's ready.`
+    : `\nDone locally. Push with: git push --atomic origin ${RELEASE_BRANCH} ${tag}`,
+)
+
+/** Brings the release commit into the development branch, so the next merge to master is clean. */
+function mergeIntoDev() {
+  if (!git('branch', '--list', DEV_BRANCH)) return
   step('checkout', DEV_BRANCH)
   try {
     step('merge', '--no-edit', RELEASE_BRANCH)
@@ -119,9 +169,3 @@ if (git('branch', '--list', DEV_BRANCH)) {
     console.warn(`release: merging ${RELEASE_BRANCH} into ${DEV_BRANCH} failed; do it by hand`)
   }
 }
-
-console.log(
-  push
-    ? `\nDone. The Release workflow is building ${tag}; publish the draft on GitHub when it's ready.`
-    : `\nDone locally. Push with: git push --atomic origin ${RELEASE_BRANCH} ${tag}`,
-)
