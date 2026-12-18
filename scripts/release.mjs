@@ -82,7 +82,8 @@ const tagHere = Boolean(git('tag', '--list', tag))
 const tagThere = Boolean(git('ls-remote', '--tags', 'origin', `refs/tags/${tag}`))
 if (redo && !tagHere && !tagThere) fail(`${tag} was never released, nothing to redo`)
 if (!redo && tagHere) fail(`tag ${tag} already exists (to release it again: pnpm release redo)`)
-if (!redo && tagThere) fail(`tag ${tag} is already on origin (to release it again: pnpm release redo)`)
+if (!redo && tagThere)
+  fail(`tag ${tag} is already on origin (to release it again: pnpm release redo)`)
 
 const changelog = readFileSync(CHANGELOG, 'utf8').replace(/\r\n/g, '\n')
 const start = changelog.indexOf(`\n${UNRELEASED}\n`)
@@ -99,7 +100,9 @@ if (redo) {
   if (nextHeading < 0 || !heading.test(changelog.slice(nextHeading + 1)))
     fail(`${CHANGELOG} has no "## ${version}" section right below "${UNRELEASED}"`)
   const sectionEnd = changelog.indexOf('\n## ', nextHeading + 1)
-  const section = changelog.slice(nextHeading + 1, sectionEnd < 0 ? undefined : sectionEnd).trimEnd()
+  const section = changelog
+    .slice(nextHeading + 1, sectionEnd < 0 ? undefined : sectionEnd)
+    .trimEnd()
 
   console.log(`Releasing ${tag} again from ${git('rev-parse', '--short', 'HEAD')}`)
   if (notes) {
