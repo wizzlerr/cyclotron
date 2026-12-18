@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.1 (2026-12-18)
+
 **New**
 
 - Home fits the window without scrolling: today's pick on the left (choices and reasons beside
