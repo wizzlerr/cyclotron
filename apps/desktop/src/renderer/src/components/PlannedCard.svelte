@@ -152,7 +152,7 @@
     padding: 0 0.4rem;
     border-radius: 999px;
     border: 1px solid currentColor;
-    color: var(--series-1);
+    color: var(--accent-text);
   }
   .done {
     color: var(--ok);

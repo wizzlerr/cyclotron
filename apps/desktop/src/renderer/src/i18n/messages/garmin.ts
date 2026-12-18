@@ -23,6 +23,15 @@ export const en = {
   expiryNote: 'Keys expire (you choose 30 days to a year); Garmin emails you a week before.',
   test: 'Test',
   sync: 'Sync now',
+  syncAll: 'Import all history',
+  syncAllHint:
+    'Pulls every activity on your Garmin account, years back. Rides with their FIT file become full rides here (power curve, zones, map, FTP estimate); other sports are entries in History.',
+  allDone: 'All history imported.',
+  rides: (n: number) => `${n} Garmin ${n === 1 ? 'ride' : 'rides'} brought in with full data.`,
+  fitFailed: (n: number) =>
+    `${n} ${n === 1 ? 'ride' : 'rides'} without a FIT file from Garmin (kept as a summary).`,
+  importing: (done: number, total: number) =>
+    total > 0 ? `Bringing in Garmin rides: ${done} of ${total}…` : 'Reading activities…',
   synced: (date: string, n: number) =>
     `Last sync ${date}: ${n} other ${n === 1 ? 'activity' : 'activities'} (runs, outdoor rides…) in your training load.`,
   neverSynced: 'Not synced yet: it runs a few seconds after the app starts, then every 3 hours.',
@@ -66,6 +75,15 @@ export const pl: typeof en = {
     'Klucze wygasają (od 30 dni do roku, do wyboru); Garmin wyśle ci e-mail tydzień wcześniej.',
   test: 'Sprawdź',
   sync: 'Synchronizuj',
+  syncAll: 'Pobierz całą historię',
+  syncAllHint:
+    'Pobiera wszystkie aktywności z konta Garmin, także sprzed lat. Jazdy z plikiem FIT stają się tu pełnymi jazdami (krzywa mocy, strefy, mapa, szacowane FTP); inne sporty są wpisami w Historii.',
+  allDone: 'Cała historia pobrana.',
+  rides: (n: number) => `${pluralPl(n, 'jazda', 'jazdy', 'jazd')} z Garmina z pełnymi danymi.`,
+  fitFailed: (n: number) =>
+    `${pluralPl(n, 'jazda', 'jazdy', 'jazd')} bez pliku FIT z Garmina (zostaje podsumowanie).`,
+  importing: (done: number, total: number) =>
+    total > 0 ? `Pobieranie jazd z Garmina: ${done} z ${total}…` : 'Odczyt aktywności…',
   synced: (date: string, n: number) =>
     `Ostatnia synchronizacja ${date}: ${pluralPl(n, 'inna aktywność', 'inne aktywności', 'innych aktywności')} (bieganie, jazdy w terenie…) w obciążeniu treningowym.`,
   neverSynced:

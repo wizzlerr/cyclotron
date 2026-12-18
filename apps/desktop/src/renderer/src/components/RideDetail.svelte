@@ -17,6 +17,7 @@
   import { axis, cssVar, durationAxis, durationScale, line, series } from '../lib/chart'
   import { durationLabel, formatDuration, formatKm } from '../lib/format'
   import Chart from './Chart.svelte'
+  import Icon from './Icon.svelte'
   import RouteMap from './RouteMap.svelte'
 
   let {
@@ -142,15 +143,17 @@
 </script>
 
 <div class="head">
-  <button onclick={onclose}>{t().history.detail.back}</button>
-  <div>
-    <h1>{ride.workoutName}</h1>
-    <p class="muted">
-      {date(ride.startedAt)} · FTP {ride.ftpW} W{ride.source === 'import'
-        ? ` · ${t().history.detail.imported}`
+  <button class="quiet back" onclick={onclose}
+    ><Icon name="back" size={16} />{t().history.history.title}</button
+  >
+  <h1>{ride.workoutName}</h1>
+  <p class="muted">
+    {date(ride.startedAt)} · FTP {ride.ftpW} W{ride.source === 'import'
+      ? ` · ${t().history.detail.imported}`
+      : ride.source === 'garmin'
+        ? ` · ${t().history.history.source.garmin}`
         : ''}
-    </p>
-  </div>
+  </p>
 </div>
 
 <dl class="stats">
@@ -290,31 +293,43 @@
 
 <style>
   .head {
-    display: flex;
-    align-items: flex-start;
-    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .back {
+    margin: 0 0 0.75rem -0.75rem;
   }
   .head h1 {
     margin: 0;
   }
   .head p {
-    margin: 0.25rem 0 1rem;
+    margin: 0.35rem 0 0;
   }
   .stats {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-    gap: 0.75rem;
-    margin: 0 0 1rem;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: 1rem;
+    margin: 0 0 1.5rem;
+  }
+  .stats > div {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0.9rem 1.1rem;
   }
   dt {
     color: var(--muted);
-    font-size: 0.8rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
   }
   dd {
-    margin: 0;
-    font-size: 1.3rem;
+    margin: 0.35rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .wide {
     max-width: none;

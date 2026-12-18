@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte'
   import PadHint from '../components/PadHint.svelte'
   import { padmap } from '../lib/padmap.svelte'
   import { padnav } from '../lib/padnav.svelte'
@@ -107,8 +108,11 @@
   <h1>{t().ride.title}</h1>
 
   {#if !devices.trainer}
-    <p class="muted">{t().ride.noTrainer}</p>
-    <button onclick={() => go('settings', 'devices')}>{t().ride.devices}</button>
+    <div class="empty">
+      <span class="empty-icon"><Icon name="bluetooth" size={30} /></span>
+      <p>{t().ride.noTrainer}</p>
+      <button class="primary" onclick={() => go('settings', 'devices')}>{t().ride.devices}</button>
+    </div>
   {:else}
     {@render deviceWarnings()}
     <RideTiles />
@@ -129,6 +133,28 @@
 {/if}
 
 <style>
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 5rem 1rem;
+    text-align: center;
+    color: var(--muted);
+  }
+  .empty p {
+    margin: 0;
+  }
+  .empty-icon {
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--accent);
+  }
   .head {
     display: flex;
     align-items: baseline;

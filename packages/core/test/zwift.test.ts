@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buttonDirection, protobufFields, ZwiftButtonTracker, zwiftButtons } from '../src'
+import {
+  buttonDirection,
+  protobufFields,
+  ZwiftButtonTracker,
+  zwiftBattery,
+  zwiftButtons,
+} from '../src'
 
 /** Varint field `no` = `value`. */
 const vf = (no: number, value: number): number[] => {
@@ -91,5 +97,28 @@ describe('ZwiftButtonTracker', () => {
     // Click v2's − unit reports a left shift up.
     expect(buttonDirection('shiftUpL')).toBe(-1)
     expect(buttonDirection('a')).toBe(0)
+  })
+})
+
+describe('zwiftBattery', () => {
+  it('reads the level from Click v2 battery frames (captured 2026-12-18)', () => {
+    expect(zwiftBattery(Uint8Array.from([0x19, 0x10, 0x5a]))).toBe(90)
+    expect(zwiftBattery(Uint8Array.from([0x19, 0x10, 0x64]))).toBe(100)
+  })
+  it('ignores other frames', () => {
+    expect(
+      zwiftBattery(Uint8Array.from([0x23, 0x08, 0xef, 0xff, 0xff, 0xff, 0x0f])),
+    ).toBeUndefined()
+    expect(zwiftBattery(Uint8Array.from([0x19]))).toBeUndefined()
+  })
+})
+
+describe('Click v2 right half (captured 2026-12-18)', () => {
+  it('has A, B, Y and Z', () => {
+    const frame = (b: number[]): Set<string> | undefined => zwiftButtons(Uint8Array.from(b))
+    expect(frame([0x23, 0x08, 0xef, 0xff, 0xff, 0xff, 0x0f])).toEqual(new Set(['a']))
+    expect(frame([0x23, 0x08, 0xdf, 0xff, 0xff, 0xff, 0x0f])).toEqual(new Set(['b']))
+    expect(frame([0x23, 0x08, 0xbf, 0xff, 0xff, 0xff, 0x0f])).toEqual(new Set(['y']))
+    expect(frame([0x23, 0x08, 0xff, 0xfe, 0xff, 0xff, 0x0f])).toEqual(new Set(['z']))
   })
 })

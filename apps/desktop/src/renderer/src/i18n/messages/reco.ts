@@ -21,6 +21,19 @@ export const en = {
   typeAuto: 'Auto',
   typeHint:
     'Riding instead of a run? Pick what your watch suggests (Base = Endurance, Sprint = Anaerobic).',
+  effortLabel: 'Effort',
+  efforts: [
+    'Much easier',
+    'Easier',
+    'A bit easier',
+    'My level',
+    'A bit harder',
+    'Harder',
+    'Much harder',
+  ],
+  effortShift: (n: string) => `${n} levels from your level for the type, whatever your form`,
+  otherEffort: 'Or a workout level from 1 to 10',
+  effortPlaceholder: 'level',
   chosenLabel: 'Your choice',
   variants: 'Same workout, other ways',
   nothingType: (type: string) =>
@@ -46,7 +59,14 @@ export const en = {
     twoHardDays: 'Two hard days in a row: time to back off.',
     recentFail: "A recent workout didn't go to plan, so today is a little easier.",
     externalPlan: 'Planned for today on intervals.icu.',
-    chosenType: (type: string) => `You chose ${type} for today; your form sets how hard.`,
+    chosenType: (type: string, withEffort = false) =>
+      withEffort
+        ? `You chose ${type} for today.`
+        : `You chose ${type} for today; your form sets how hard.`,
+    chosenEffort: (effort: string, level?: string) =>
+      level === undefined
+        ? `You chose “${effort}”: by your level, not your form.`
+        : `You chose workouts around level ${level}.`,
     signal: (source: string, shift: number) =>
       source === 'restingHr'
         ? 'Your resting heart rate is above your usual.'
@@ -146,6 +166,19 @@ export const pl: typeof en = {
   typeAuto: 'Auto',
   typeHint:
     'Rower zamiast biegania? Wybierz to, co poleca zegarek (Bazowy = Wytrzymałość, Sprint = Beztlenowy).',
+  effortLabel: 'Wysiłek',
+  efforts: [
+    'Dużo lżej',
+    'Lżej',
+    'Trochę lżej',
+    'Mój poziom',
+    'Trochę mocniej',
+    'Mocniej',
+    'Dużo mocniej',
+  ],
+  effortShift: (n: string) => `${n} poziomu od Twojego poziomu dla rodzaju, niezależnie od formy`,
+  otherEffort: 'Albo poziom treningu od 1 do 10',
+  effortPlaceholder: 'poziom',
   chosenLabel: 'Twój wybór',
   variants: 'Ten sam trening inaczej',
   nothingType: (type: string) =>
@@ -170,7 +203,14 @@ export const pl: typeof en = {
     twoHardDays: 'Dwa mocne dni z rzędu: czas zwolnić.',
     recentFail: 'Ostatni trening nie poszedł zgodnie z planem, więc dziś trochę łatwiej.',
     externalPlan: 'Zaplanowany na dziś w intervals.icu.',
-    chosenType: (type: string) => `Twój wybór na dziś: ${type}; forma decyduje, jak mocno.`,
+    chosenType: (type: string, withEffort = false) =>
+      withEffort
+        ? `Twój wybór na dziś: ${type}.`
+        : `Twój wybór na dziś: ${type}; forma decyduje, jak mocno.`,
+    chosenEffort: (effort: string, level?: string) =>
+      level === undefined
+        ? `Wybrany wysiłek „${effort}”: według Twojego poziomu, nie formy.`
+        : `Wybrane treningi około poziomu ${level}.`,
     signal: (source: string, shift: number) =>
       source === 'restingHr'
         ? 'Tętno spoczynkowe wyższe niż zwykle.'

@@ -136,6 +136,21 @@ const MIGRATIONS = [
   alter table rides add column work_difficulty real;
   update rides set aggregates_at = null;
   `,
+  // History with Garmin (D39): more of each activity's summary for the History list, and Garmin
+  // rides brought in from their FIT files as rides (source 'garmin'), linked both ways. An activity
+  // with a ride_id is counted through its ride, not here.
+  `
+  alter table external_activities add column distance_m real;
+  alter table external_activities add column elevation_m real;
+  alter table external_activities add column calories real;
+  alter table external_activities add column max_hr real;
+  alter table external_activities add column avg_power real;
+  alter table external_activities add column np real;
+  alter table external_activities add column avg_speed real;          -- m/s
+  alter table external_activities add column ride_id integer references rides (id) on delete set null;
+  alter table external_activities add column fit_error text;          -- why the FIT couldn't be had
+  alter table rides add column external_id text;                      -- e.g. 'garmin:123456'
+  `,
 ]
 
 /** Schema version this build creates; a backup from a newer one can't be restored. */

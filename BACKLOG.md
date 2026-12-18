@@ -183,6 +183,7 @@ Zwift-style "what should I ride today?". Logic lives in `core` and runs on the d
 | E11-10 | ✅ done 2026-10-22 (`core/workout/generate.ts`; "made for you" badge on the Today card). Procedurally generated workouts at an exact target difficulty (when the library has no good fit) | L |
 | E11-12 | ✅ done 2026-11-02 (user request: ride in place of a run). Type chips on the Today card (Auto + every type, `RecoInput.type`, reason `chosenType`; wins over an intervals.icu plan, only readiness suggests rest) and any time in minutes; short steady workouts are generated to the minute with a shorter warm-up | S |
 | E11-13 | ✅ done 2026-11-02 (user request: bored of the same threshold workout). Variants of the main pick (`Recommendation.variants`: same type, ±0.6 difficulty, different interval shapes from library + `generateOptions`; `workShape`/`shapeKey` dedupe) as chips on the Today card; generated workouts rotate (shapes ridden in the last 14 days give way if one within 0.4 is left). Threshold and sweet spot can be one block | S |
+| E11-15 | ✅ done 2026-12-18 (user request). Effort row on the Today card: `RecoInput.effort` (`{ shift }` −3…+3 from the rider's level for the type, `EFFORT_SHIFTS`; or `{ level }` 1–10), replaces level + readiness stretch for main/easier/shorter; readiness still picks the type and rest; reason `chosenEffort`. Home laid out as one screen (Today card split in two, week plan as a list beside it, unfinished-ride banner), zoomed to fit: ×(window/1920×1010) up to 2 on big screens, down to 0.75 on short ones | S |
 | E11-14 | ✅ done 2026-11-18 (user report: picks much easier than Zwift's; D35). Every ride counts for levels by what it was (`rideWork`, FIT laps kept on import, migration 9); first 3 rides of a type calibrate fully; "easy" +1.0 from the level; decay ≤ 2 levels, never below the start; 365 days of history; classification by main work; a generated workout replaces a library one more than 0.5 (was 1) off the target | S |
 | E11-11 | ✅ done 2026-10-22 (`ReadinessSignal` input, nothing wired yet). Pluggable readiness inputs: engine takes optional external signals (Garmin training load incl. other sports, VO2max trend, training readiness/HRV/sleep) and falls back to our own TSB when they're missing. Design the interface now; wire Garmin in E12-6 | M |
 
@@ -280,6 +281,15 @@ Notes: each provider needs an app registration and OAuth with PKCE (public deskt
 | E20-1 | Provider interface in main (connect/disconnect, upload, list, download) + OAuth PKCE flow | M |
 | E20-2 | Google Drive, Dropbox, OneDrive implementations; app registrations | M |
 | E20-3 | Settings → Connections card per provider; auto-upload of FIT after a ride and scheduled backups; restore from cloud | M |
+
+## E21 — UI uplift, Garmin history, richer Progress (requested 2026-12-18)
+
+| ID | Task |
+|---|---|
+| E21-1 | ✅ done 2026-12-18 (D39). New look: tokens, fonts, icons, sidebar, page heads, stat tiles, restyled Home/History/Progress/pickers/ride detail and summary; older CSS variables kept for saved layouts. |
+| E21-2 | ✅ done 2026-12-18 (D39). History with Garmin activities (month groups, filters, search, `ActivityDetail`); Garmin cycling activities imported as rides from their FIT; "Import all history"; migration 10. **Open:** FIT download untested with a real key. |
+| E21-3 | ✅ done 2026-12-18 (D40). Progress: totals vs before, FTP trend + new estimate, calendar + streak, power-curve bests, records, efficiency + decoupling, hours by sport. |
+| E21-4 | Restyle the remaining screens in depth (Settings cards, Builder, Routes/Workouts cards) if wanted; they already pick up the shared styles. |
 
 ## E13 — Virtual routes (requested 2026-10-21)
 

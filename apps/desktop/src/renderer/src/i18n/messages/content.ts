@@ -305,5 +305,65 @@ export const pl: typeof en = {
       description:
         'Z Port d’Alcúdia do Son Serra de Marina wzdłuż zatoki. Płasko, szybko i słonecznie.',
     },
+    'builtin:longchamp': {
+      name: 'Pętla Longchamp (Paryż)',
+      description:
+        'Paryska pętla treningowa wokół toru wyścigowego Longchamp w Lasku Bulońskim. Płasko, okrążenie za okrążeniem.',
+    },
+    'builtin:vincennes': {
+      name: 'Lasek Vincennes (Paryż)',
+      description:
+        'Okrążenie Lasku Vincennes obok jezior i toru Polygone, gdzie ścigają się paryskie kluby. Płasko.',
+    },
+    'builtin:chevreuse': {
+      name: 'Dolina Chevreuse (Paryż)',
+      description:
+        'Niedzielna pętla paryżan na południowy zachód od miasta: lasy, wioski i krótkie pagórki.',
+    },
+    'builtin:amstel': {
+      name: 'Wzdłuż Amstel (Amsterdam)',
+      description:
+        'Z Amsterdamu wzdłuż rzeki Amstel, obok wiatraków, do Ouderkerk i Uithoorn. Idealnie płasko.',
+    },
+    'builtin:waterland': {
+      name: 'Pętla Waterland (Amsterdam)',
+      description:
+        'Na północ od Amsterdamu drogami po wałach: Durgerdam, Uitdam, Monnickendam i Broek in Waterland. Płasko i wietrznie.',
+    },
+    'builtin:oosterschelde': {
+      name: 'Zapora Oosterschelde (Zelandia)',
+      description:
+        'Przez zaporę przeciwsztormową Delta Works między Schouwen a Walcheren, z morzem po obu stronach. Płasko i odsłonięte.',
+    },
+    'builtin:limburg-hills': {
+      name: 'Pagórki Limburgii (Holandia)',
+      description:
+        'Pofałdowane tereny Amstel Gold Race wokół Valkenburga: Gulpen, Wittem i Eys. Krótkie podjazdy, bez długich wspinaczek.',
+    },
+    'builtin:richmond-park': {
+      name: 'Richmond Park (Londyn)',
+      description:
+        'Ulubiona pętla Londynu: parkowe drogi z jeleniami, widokami i łagodnymi podjazdami.',
+    },
+    'builtin:thames-valley': {
+      name: 'Dolina Tamizy (Windsor – Henley)',
+      description:
+        'Na zachód od Londynu wzdłuż Tamizy: Windsor, Maidenhead, Cookham, Marlow i Henley. Pagórkowato, z kilkoma krótkimi, stromymi podjazdami.',
+    },
+    'builtin:bruges-sluis': {
+      name: 'Brugia – Damme – Sluis (Belgia)',
+      description:
+        'Z Brugii wzdłuż obsadzonego topolami kanału Damme do Sluis, tuż za holenderską granicą. Idealnie płasko.',
+    },
+    'builtin:leie': {
+      name: 'Wzdłuż Leie (Gandawa – Deinze)',
+      description:
+        'Z Gandawy wzdłuż rzeki Leie przez Sint-Martens-Latem i Deurle do Deinze. Płasko i zielono.',
+    },
+    'builtin:flemish-ardennes': {
+      name: 'Ardeny Flamandzkie (Oudenaarde)',
+      description:
+        'Tereny Ronde van Vlaanderen z Oudenaarde: Kluisbergen, Ronse i Maarkedal po pofałdowanych drogach.',
+    },
   },
 }

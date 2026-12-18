@@ -11,6 +11,14 @@ export const en = {
   disconnect: 'Disconnect',
   forget: 'Forget',
   pressAny: 'Press any button to test.',
+  state: {
+    connected: 'Connected',
+    reconnecting: 'Reconnecting… press a button on it to wake it',
+    battery: (pct: string) => `battery ${pct} %`,
+    presses: (n: number) => `${n} ${n === 1 ? 'press' : 'presses'}`,
+  },
+  locked:
+    "It's connected and sends status, but no button presses yet. If you've pressed its buttons: newer Click v2 firmware can stop sending presses (it's locked to Zwift). Opening Zwift once with it connected may unlock it; disconnecting it, letting it sleep (light off) and connecting again sometimes helps.",
   lastPress: (button: string, from: string) => `${button} (${from})`,
   hint: (button: string) => `Controller button ${button}`,
   actionsTitle: 'Button actions on the Ride screen',
@@ -31,6 +39,7 @@ export const en = {
   mappingTitle: 'What the buttons do',
   mapping: [
     'D-pad: move the highlight around the app; A: press the highlighted button or tab; B: back (closes a dialog, drops the highlight)',
+    'Outside the Ride screen, Y and Z also step back and forward through the buttons, and A starts the highlight, for a controller without a D-pad (like a Click v2 right half)',
     'Ride screen, nothing highlighted: each button runs its action above (defaults: A start / pause / resume, B ERG on/off in a free ride, Y mute, Z virtual world, left side −, right side +)',
     '+ / −: more or less (ERG ±10 W, workout ±1 W, resistance ±5 %)',
     'On the Ride screen the highlight fades after 5 s without a press.',
@@ -69,6 +78,14 @@ export const pl: typeof en = {
   disconnect: 'Rozłącz',
   forget: 'Zapomnij',
   pressAny: 'Naciśnij dowolny przycisk, żeby sprawdzić.',
+  state: {
+    connected: 'Połączony',
+    reconnecting: 'Łączę ponownie… naciśnij na nim przycisk, żeby go obudzić',
+    battery: (pct: string) => `bateria ${pct} %`,
+    presses: (n: number) => `naciśnięć: ${n}`,
+  },
+  locked:
+    'Jest połączony i wysyła stan, ale jeszcze żadnego naciśnięcia. Jeśli naciskasz jego przyciski: nowsze oprogramowanie Click v2 potrafi przestać wysyłać naciśnięcia (jest zablokowane dla Zwifta). Otwarcie raz Zwifta z tym urządzeniem może je odblokować; czasem pomaga rozłączenie, uśpienie (światło zgaśnie) i ponowne połączenie.',
   lastPress: (button: string, from: string) => `${button} (${from})`,
   hint: (button: string) => `Przycisk kontrolera ${button}`,
   actionsTitle: 'Działania przycisków na ekranie jazdy',
@@ -89,6 +106,7 @@ export const pl: typeof en = {
   mappingTitle: 'Co robią przyciski',
   mapping: [
     'Krzyżak: przesuwa podświetlenie po aplikacji; A: naciska podświetlony przycisk lub zakładkę; B: wstecz (zamyka okno, zdejmuje podświetlenie)',
+    'Poza ekranem jazdy Y i Z przechodzą też do poprzedniego i następnego przycisku, a A włącza podświetlenie: dla kontrolera bez krzyżaka (jak prawa część Click v2)',
     'Ekran jazdy, nic niepodświetlone: każdy przycisk wykonuje działanie wybrane powyżej (domyślnie: A start / pauza / wznowienie, B ERG wł./wył. w jeździe swobodnej, Y wycisz, Z wirtualny świat, lewa strona −, prawa +)',
     '+ / −: więcej lub mniej (ERG ±10 W, trening ±1 W, opór ±5 %)',
     'Na ekranie jazdy podświetlenie znika po 5 s bez naciśnięcia.',

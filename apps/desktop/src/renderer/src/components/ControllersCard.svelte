@@ -1,26 +1,60 @@
 <script lang="ts">
   // Settings → Controllers: Zwift Play / Click / Ride buttons, with a live tester.
   import { devices, rememberedLabel } from '../devices/devices.svelte'
+  import type { ControllerState, ZwiftController } from '../devices/zwift-controller'
+  import { formatNumber } from '../i18n/i18n.svelte'
   import { t } from '../i18n/t'
   import { MAPPABLE_BUTTONS, PAD_ACTIONS, padmap, type PadAction } from '../lib/padmap.svelte'
 
   const c = $derived(t().controllers)
   const connected = $derived(new Set(devices.controllers.map((x) => x.label)))
+
+  // A unit that reports (battery) but has sent no press 20 s after connecting may be locked.
+  const LOCKED_AFTER_MS = 20_000
+  /** The unit's state; `tick` makes the markup re-read it when the store says it changed. */
+  function stateOf(ctl: ZwiftController, tick: number): ControllerState & { locked: boolean } {
+    void tick
+    const s = ctl.state
+    const locked =
+      s.status === 'connected' &&
+      s.presses === 0 &&
+      s.frames >= 2 &&
+      Date.now() - s.connectedAt > LOCKED_AFTER_MS
+    return { ...s, locked }
+  }
+  function stateText(s: ControllerState): string {
+    if (s.status === 'reconnecting') return c.state.reconnecting
+    return [
+      c.state.connected,
+      s.battery !== undefined ? c.state.battery(formatNumber(s.battery)) : undefined,
+      c.state.presses(s.presses),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
 </script>
 
 <section class="card">
   <h2>{c.title}</h2>
   <p class="muted">{c.intro}</p>
-  {#each devices.controllers as ctl (ctl.label)}
-    <p>
-      <b>{ctl.label}</b>
-      {#if ctl.address}<span class="address">{ctl.address}</span>{/if}
-      <button class="small" onclick={() => devices.disconnectController(ctl)}>{c.disconnect}</button
-      >
-    </p>
+  {#each devices.controllers as ctl (ctl)}
+    {@const s = stateOf(ctl, devices.controllerTick)}
+    <div class="unit">
+      <span class="dot" class:warn={s.status === 'reconnecting' || s.locked} aria-hidden="true"
+      ></span>
+      <div class="unit-text">
+        <p class="unit-name">
+          <b>{ctl.label}</b>
+          {#if ctl.address}<span class="address">{ctl.address}</span>{/if}
+        </p>
+        <p class="unit-state">{stateText(s)}</p>
+        {#if s.locked}<p class="unit-locked">{c.locked}</p>{/if}
+      </div>
+      <button class="small" onclick={() => devices.dropController(ctl)}>{c.disconnect}</button>
+    </div>
   {/each}
   <div class="row">
-    {#each devices.rememberedControllers.filter((r) => !connected.has(rememberedLabel(r))) as r (rememberedLabel(r))}
+    {#each devices.rememberedControllers.filter((r) => !connected.has(rememberedLabel(r))) as r (r)}
       <button
         onclick={() => devices.connectController(r)}
         disabled={devices.connecting !== undefined}>{c.connect(rememberedLabel(r))}</button
@@ -65,6 +99,44 @@
 </section>
 
 <style>
+  .unit {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.7rem 0.85rem;
+    margin: 0 0 0.6rem;
+    background: var(--inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .unit-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .unit p {
+    margin: 0;
+  }
+  .unit-state {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 0.15rem;
+  }
+  .unit-locked {
+    font-size: 0.85rem;
+    color: var(--warn);
+    margin-top: 0.35rem;
+  }
+  .dot {
+    flex: none;
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-top: 0.45rem;
+    border-radius: 50%;
+    background: var(--ok);
+  }
+  .dot.warn {
+    background: var(--warn);
+  }
   .row {
     display: flex;
     flex-wrap: wrap;
@@ -85,7 +157,7 @@
   }
   .tester {
     font-weight: 600;
-    color: var(--series-1);
+    color: var(--accent-text);
   }
   .map {
     display: grid;

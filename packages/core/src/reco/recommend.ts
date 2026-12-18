@@ -6,6 +6,7 @@ import { daysBetween, progressionLevels, windowStart } from './levels'
 import type { PlanDay } from './plan'
 import { isHard, readinessFor } from './readiness'
 import type {
+  Effort,
   Candidate,
   Goal,
   Pick,
@@ -47,7 +48,15 @@ export interface RecoInput {
    * it is and can still suggest rest. Wins over `planned`.
    */
   type?: WorkoutType
+  /**
+   * How hard the rider wants it, instead of their level adjusted by readiness. Readiness still
+   * picks the type (unless `type` is set) and can still suggest rest.
+   */
+  effort?: Effort
 }
+
+/** The effort steps on the Today card, very easy to all out: levels from the rider's own. */
+export const EFFORT_SHIFTS = [-3, -2, -1, 0, 1, 2, 3] as const
 
 const GOAL_WEIGHTS: Record<Goal, Record<WorkoutType, number>> = {
   fitness: {
@@ -165,6 +174,12 @@ export function recommend(input: RecoInput): Recommendation {
   )
 
   const stretch = STRETCH[ready.readiness]
+  const effort = input.effort
+  /** What a pick of this type aims at: the chosen effort, else the rider's level and form. */
+  const targetFor = (type: WorkoutType): number =>
+    effort === undefined
+      ? levels[type] + stretch
+      : clampLevel('level' in effort ? effort.level : levels[type] + effort.shift)
   const maxS = input.minutes * 60 * 1.05
   const recent = recentShapes(input)
   // A chosen type is ridden for the time chosen (main pick only, not the shorter option).
@@ -206,9 +221,10 @@ export function recommend(input: RecoInput): Recommendation {
   // Recovery is the last resort when nothing else fits the time.
   if (!ranked.includes('recovery')) ranked.push('recovery')
   let main: Pick | undefined
+  if (effort !== undefined) reasons.push({ code: 'chosenEffort', effort })
   if (chosen) {
     reasons.push({ code: 'chosenType', type: chosen })
-    main = choose(chosen, maxS, levels[chosen] + stretch, [])
+    main = choose(chosen, maxS, targetFor(chosen), [])
     if (!main) {
       reasons.push({ code: 'noFit', type: chosen, minutes: input.minutes })
       return { readiness: ready.readiness, tsb: ready.tsb, rest, levels, reasons }
@@ -218,7 +234,7 @@ export function recommend(input: RecoInput): Recommendation {
     reasons.push({ code: 'externalPlan' })
   }
   for (const type of main ? [] : ranked) {
-    main = choose(type, maxS, levels[type] + stretch, [])
+    main = choose(type, maxS, targetFor(type), [])
     if (main) break
     if (type === ranked[0]) reasons.push({ code: 'noFit', type, minutes: input.minutes })
   }
@@ -244,7 +260,12 @@ export function recommend(input: RecoInput): Recommendation {
     sameEasier && sameEasier.difficulty <= main.difficulty - 0.5
       ? sameEasier
       : EASIER[main.type] !== main.type
-        ? choose(EASIER[main.type], maxS, levels[EASIER[main.type]] - 0.5, [main.id])
+        ? choose(
+            EASIER[main.type],
+            maxS,
+            Math.min(levels[EASIER[main.type]] - 0.5, targetFor(EASIER[main.type])),
+            [main.id],
+          )
         : undefined
   // Shorter: the same type, else one or two types easier (never harder, and not a recovery
   // spin in place of a hard day).
@@ -252,10 +273,7 @@ export function recommend(input: RecoInput): Recommendation {
   const i = WORKOUT_TYPES.indexOf(main.type)
   const easierTypes = WORKOUT_TYPES.slice(Math.max(0, i - 2), i).reverse()
   for (const type of [main.type, ...easierTypes]) {
-    shorter = choose(type, main.durationS * 0.75, levels[type] + stretch, [
-      main.id,
-      easier?.id ?? '',
-    ])
+    shorter = choose(type, main.durationS * 0.75, targetFor(type), [main.id, easier?.id ?? ''])
     if (shorter) break
   }
 
@@ -442,3 +460,4 @@ function bestOf(
 }
 
 const round1 = (n: number): number => Math.round(n * 10) / 10
+const clampLevel = (n: number): number => Math.min(10, Math.max(1, n))

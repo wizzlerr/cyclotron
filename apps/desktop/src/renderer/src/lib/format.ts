@@ -56,3 +56,9 @@ export function formatKm(metres: number): string {
 export function durationLabel(seconds: number): string {
   return seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`
 }
+
+/** Hours and minutes: 12000 → "3:20". */
+export function formatHours(seconds: number): string {
+  const m = Math.round(Math.max(0, seconds) / 60)
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
+}

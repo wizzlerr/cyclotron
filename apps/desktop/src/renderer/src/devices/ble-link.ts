@@ -23,19 +23,31 @@ export class BleLink {
     readonly device: BluetoothDevice,
     private setup: (server: BluetoothRemoteGATTServer) => Promise<void>,
     private onLost: () => void,
+    private opts: {
+      /** For the log; defaults to the device name. */
+      label?: string
+      /** Reconnect attempts before giving up (default: keep trying). */
+      retries?: number
+      onGiveUp?: () => void
+    } = {},
   ) {}
 
+  private get name(): string {
+    return this.opts.label ?? this.device.name ?? 'device'
+  }
+
   /** First connect. Rejects (and leaves the device disconnected) if it fails. */
-  async open(): Promise<void> {
-    const name = this.device.name ?? 'device'
+  async open(attempts = OPEN_ATTEMPTS, logFailures = true): Promise<void> {
+    const name = this.name
     for (let attempt = 1; ; attempt++) {
       try {
         await this.connectOnce()
         break
       } catch (e) {
         this.device.gatt?.disconnect()
-        logEvent('warn', `${name}: connect attempt ${attempt} failed: ${String(e)}`)
-        if (attempt >= OPEN_ATTEMPTS || !isConnectFailure(e)) throw e
+        if (logFailures)
+          logEvent('warn', `${name}: connect attempt ${attempt} failed: ${String(e)}`)
+        if (attempt >= attempts || !isConnectFailure(e)) throw e
         await new Promise((r) => setTimeout(r, RETRY_MIN_MS * attempt))
       }
     }
@@ -50,6 +62,16 @@ export class BleLink {
     this.status.clear()
   }
 
+  /**
+   * The link looks dead though no disconnect was reported (Windows can keep a link "open" after
+   * the device has gone): drop it and reconnect as if it had been lost.
+   */
+  kick(): void {
+    if (this.closed || this.reconnecting) return
+    this.device.gatt?.disconnect()
+    this.handleDisconnect()
+  }
+
   private async connectOnce(): Promise<void> {
     const gatt = this.device.gatt
     if (!gatt) throw new Error('device has no GATT server')
@@ -57,28 +79,45 @@ export class BleLink {
     await this.setup(server)
   }
 
+  private gaveUp = false
+
   private handleDisconnect = (): void => {
-    if (this.closed || this.reconnecting) return
+    if (this.closed || this.reconnecting || this.gaveUp) return
     this.onLost()
-    logEvent('warn', `${this.device.name ?? 'device'}: connection lost, reconnecting`)
+    logEvent('warn', `${this.name}: connection lost, reconnecting`)
     this.status.emit('reconnecting')
+    if (this.opts.retries === 0) {
+      // The owner reconnects with a fresh connection instead (see ZwiftController).
+      this.gaveUp = true
+      this.device.gatt?.disconnect()
+      this.opts.onGiveUp?.()
+      return
+    }
     void this.reconnect()
   }
 
   private async reconnect(): Promise<void> {
     this.reconnecting = true
     let delay = RETRY_MIN_MS
+    let attempts = 0
     while (!this.closed) {
       try {
         await this.connectOnce()
         if (this.closed) break
         this.reconnecting = false
-        logEvent('info', `${this.device.name ?? 'device'}: reconnected`)
+        logEvent('info', `${this.name}: reconnected`)
         this.status.emit('connected')
         return
       } catch {
         this.onLost()
         this.device.gatt?.disconnect()
+        attempts++
+        if (this.opts.retries !== undefined && attempts >= this.opts.retries) {
+          this.reconnecting = false
+          logEvent('warn', `${this.name}: gave up reconnecting after ${attempts} attempts`)
+          this.opts.onGiveUp?.()
+          return
+        }
         await new Promise((r) => setTimeout(r, delay))
         delay = Math.min(delay * 2, RETRY_MAX_MS)
       }

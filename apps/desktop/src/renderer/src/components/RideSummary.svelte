@@ -197,21 +197,30 @@
   }
   .stats {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
     gap: 0.75rem;
-    margin: 0 0 1rem;
+    margin: 0 0 1.25rem;
+  }
+  .stats > div {
+    background: var(--inset);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 0.9rem;
   }
   dt {
     color: var(--muted);
-    font-size: 0.8rem;
+    font-size: 0.7rem;
+    font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
   }
   dd {
-    margin: 0;
-    font-size: 1.3rem;
+    margin: 0.3rem 0 0;
+    font-family: var(--font-display);
+    font-size: 1.4rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   table {
     border-collapse: collapse;

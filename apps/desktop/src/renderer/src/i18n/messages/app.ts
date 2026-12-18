@@ -2,6 +2,7 @@
 // `pl` must match `en` key for key.
 import type { UpdateStatus } from '../../../../shared/api'
 import type { SettingsTab } from '../../nav.svelte'
+import { formatNumber, pluralEn, pluralPl } from '../i18n.svelte'
 
 export const en = {
   nav: {
@@ -24,7 +25,7 @@ export const en = {
     scanning: 'Scanning… wake the trainer by pedalling or spinning the flywheel.',
     unknown: 'Unknown device',
     none: 'No devices yet',
-    showUnnamed: (n: number) => `Show unnamed devices (${n})`,
+    hideUnknown: (n: number) => `Hide unnamed and unknown devices (${n})`,
   },
   devices: {
     simulatedTrainer: 'Simulated trainer',
@@ -66,6 +67,20 @@ export const en = {
     ftpTest: 'FTP test…',
     connectFirst: 'Connect a trainer first.',
     devices: 'Devices…',
+    headline: 'Ready to ride',
+    headlineRest: 'Rest day',
+    connectTrainer: 'Connect a trainer',
+    stats: {
+      week: 'This week',
+      load: 'Training load',
+      form: 'Form',
+      ftp: 'FTP',
+      rides: (n: number) => pluralEn(n, 'ride', 'rides'),
+      ofPlanned: (tss: number) => `/ ${formatNumber(tss)} TSS`,
+      noPlan: 'TSS',
+      perKg: (wkg: string) => `${wkg} W/kg`,
+      setWeight: 'Add your weight for W/kg',
+    },
   },
   recovery: {
     empty: 'The unfinished ride had no data and was removed.',
@@ -206,7 +221,7 @@ export const pl: typeof en = {
     scanning: 'Szukam… obudź trenażer, pedałując lub kręcąc kołem zamachowym.',
     unknown: 'Nieznane urządzenie',
     none: 'Na razie brak urządzeń',
-    showUnnamed: (n: number) => `Pokaż urządzenia bez nazwy (${n})`,
+    hideUnknown: (n: number) => `Ukryj urządzenia bez nazwy i nieznane (${n})`,
   },
   devices: {
     simulatedTrainer: 'Symulowany trenażer',
@@ -248,6 +263,20 @@ export const pl: typeof en = {
     ftpTest: 'Test FTP…',
     connectFirst: 'Najpierw połącz trenażer.',
     devices: 'Urządzenia…',
+    headline: 'Czas na jazdę',
+    headlineRest: 'Dzień odpoczynku',
+    connectTrainer: 'Połącz trenażer',
+    stats: {
+      week: 'Ten tydzień',
+      load: 'Obciążenie',
+      form: 'Forma',
+      ftp: 'FTP',
+      rides: (n: number) => pluralPl(n, 'jazda', 'jazdy', 'jazd'),
+      ofPlanned: (tss: number) => `/ ${formatNumber(tss)} TSS`,
+      noPlan: 'TSS',
+      perKg: (wkg: string) => `${wkg} W/kg`,
+      setWeight: 'Podaj wagę, by zobaczyć W/kg',
+    },
   },
   recovery: {
     empty: 'Niedokończona jazda nie miała danych i została usunięta.',

@@ -292,6 +292,186 @@ const ROUTES = [
       [39.733, 3.22],
     ],
   },
+  // Flat and rolling (2026-12-18, user request): Paris, the Netherlands, London, Belgium.
+  {
+    id: 'builtin:longchamp',
+    gradeCapPct: 5,
+    router: 'bike',
+    name: 'Longchamp loop (Paris)',
+    description:
+      "Paris's training loop round the Longchamp racecourse in the Bois de Boulogne. Flat, lap after lap.",
+    waypoints: [
+      [48.8628, 2.2369],
+      [48.8586, 2.2307],
+      [48.8531, 2.2311],
+      [48.8486, 2.2385],
+      [48.8525, 2.2458],
+      [48.8601, 2.2442],
+      [48.8628, 2.2369],
+    ],
+  },
+  {
+    id: 'builtin:vincennes',
+    gradeCapPct: 5,
+    router: 'bike',
+    name: 'Bois de Vincennes (Paris)',
+    description:
+      'A lap of the Bois de Vincennes past the lakes and the Polygone, where Paris clubs race. Flat.',
+    waypoints: [
+      [48.8443, 2.4335],
+      [48.8335, 2.4477],
+      [48.8288, 2.4657],
+      [48.8365, 2.4772],
+      [48.8441, 2.4652],
+      [48.8443, 2.4335],
+    ],
+  },
+  {
+    id: 'builtin:chevreuse',
+    gradeCapPct: 10,
+    name: 'Vallée de Chevreuse (Paris)',
+    description:
+      "The Parisians' Sunday loop south-west of the city: woods, villages and short rolling hills.",
+    waypoints: [
+      [48.7046, 2.0717],
+      [48.7071, 2.0393],
+      [48.7083, 1.9845],
+      [48.6731, 1.9734],
+      [48.6619, 2.0135],
+      [48.6894, 2.0452],
+      [48.7046, 2.0717],
+    ],
+  },
+  {
+    id: 'builtin:amstel',
+    gradeCapPct: 4,
+    router: 'bike',
+    name: 'Along the Amstel (Amsterdam)',
+    description:
+      'Out of Amsterdam along the river Amstel past windmills to Ouderkerk and Uithoorn. Dead flat.',
+    waypoints: [
+      [52.3478, 4.9104],
+      [52.2955, 4.9213],
+      [52.2615, 4.9117],
+      [52.2394, 4.8338],
+    ],
+  },
+  {
+    id: 'builtin:waterland',
+    gradeCapPct: 4,
+    router: 'bike',
+    name: 'Waterland loop (Amsterdam)',
+    description:
+      'North of Amsterdam on dike roads: Durgerdam, Uitdam, Monnickendam and Broek in Waterland. Flat and windy.',
+    waypoints: [
+      [52.3896, 4.9416],
+      [52.3794, 4.9894],
+      [52.4209, 5.0748],
+      [52.4593, 5.0365],
+      [52.4342, 4.9968],
+      [52.3896, 4.9416],
+    ],
+  },
+  {
+    id: 'builtin:oosterschelde',
+    gradeCapPct: 4,
+    name: 'Oosterschelde storm barrier (Zeeland)',
+    description:
+      'Across the Delta Works barrier between Schouwen and Walcheren, the sea on both sides. Flat and exposed.',
+    waypoints: [
+      [51.6911, 3.7363],
+      [51.6367, 3.6918],
+      [51.5937, 3.6224],
+    ],
+  },
+  {
+    id: 'builtin:limburg-hills',
+    gradeCapPct: 10,
+    name: 'South Limburg hills (Netherlands)',
+    description:
+      'Rolling Amstel Gold Race country round Valkenburg: Gulpen, Wittem and Eys. Short hills, no long climbs.',
+    waypoints: [
+      [50.8648, 5.8317],
+      [50.8471, 5.8443],
+      [50.8162, 5.8891],
+      [50.8127, 5.9168],
+      [50.8302, 5.9331],
+      [50.8372, 5.8933],
+      [50.8533, 5.8694],
+      [50.8648, 5.8317],
+    ],
+  },
+  {
+    id: 'builtin:richmond-park',
+    gradeCapPct: 8,
+    router: 'bike',
+    name: 'Richmond Park (London)',
+    description: "London's favourite loop: park roads with deer, views and gentle rises.",
+    waypoints: [
+      [51.4498, -0.2946],
+      [51.4555, -0.2552],
+      [51.4387, -0.2563],
+      [51.4209, -0.2852],
+      [51.4302, -0.3009],
+      [51.4498, -0.2946],
+    ],
+  },
+  {
+    id: 'builtin:thames-valley',
+    gradeCapPct: 8,
+    name: 'Thames Valley (Windsor – Henley)',
+    description:
+      'West of London along the Thames: Windsor, Maidenhead, Cookham, Marlow and Henley. Rolling, with a few short, steep rises.',
+    waypoints: [
+      [51.4836, -0.6046],
+      [51.5228, -0.719],
+      [51.56, -0.708],
+      [51.57, -0.774],
+      [51.538, -0.903],
+    ],
+  },
+  {
+    id: 'builtin:bruges-sluis',
+    gradeCapPct: 4,
+    router: 'bike',
+    name: 'Bruges – Damme – Sluis (Belgium)',
+    description:
+      'From Bruges along the poplar-lined Damme canal to Sluis, just over the Dutch border. Dead flat.',
+    waypoints: [
+      [51.2162, 3.2345],
+      [51.2509, 3.2806],
+      [51.2795, 3.3338],
+      [51.3082, 3.3863],
+    ],
+  },
+  {
+    id: 'builtin:leie',
+    gradeCapPct: 4,
+    router: 'bike',
+    name: 'Along the Leie (Ghent – Deinze)',
+    description:
+      'Out of Ghent along the river Leie through Sint-Martens-Latem and Deurle to Deinze. Flat and green.',
+    waypoints: [
+      [51.0434, 3.7006],
+      [51.0141, 3.6378],
+      [50.9952, 3.6152],
+      [50.9841, 3.5321],
+    ],
+  },
+  {
+    id: 'builtin:flemish-ardennes',
+    gradeCapPct: 10,
+    name: 'Flemish Ardennes (Oudenaarde)',
+    description:
+      'Tour of Flanders country from Oudenaarde: Kluisbergen, Ronse and Maarkedal on rolling lanes.',
+    waypoints: [
+      [50.8449, 3.6047],
+      [50.7759, 3.5145],
+      [50.7468, 3.5996],
+      [50.7827, 3.6329],
+      [50.8449, 3.6047],
+    ],
+  },
 ]
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -335,13 +515,46 @@ function resample(line, step) {
   return out
 }
 
+/**
+ * Cuts out-and-back spurs: where a waypoint sits just off the road, the router drives to it,
+ * turns round and comes back. A spur runs back over its own road (the points after the turn
+ * retrace the ones before it), which a road merely crossing itself doesn't.
+ */
+function trimSpurs(line) {
+  const near = (a, b) => haversineM(a, b) < 15
+  for (let changed = true; changed;) {
+    changed = false
+    const d = [0]
+    for (let i = 1; i < line.length; i++) d.push(d[i - 1] + haversineM(line[i - 1], line[i]))
+    const total = d.at(-1)
+    outer: for (let i = 1; i < line.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const gap = d[i] - d[j]
+        // Longer than this is the route itself (a loop that leaves and returns on one road).
+        if (gap < 60 || gap > Math.min(3000, total / 4) || !near(line[i], line[j])) continue
+        // Retrace: walking back from i and forward from j stays on the same road (points are
+        // 10 m apart, so 4 steps is 40 m; a crossing road is far apart after one or two).
+        let k = 1
+        while (j + k < i - k && near(line[j + k], line[i - k])) k++
+        if (j + k >= i - k || k >= 4) {
+          line.splice(j + 1, i - j)
+          changed = true
+          break outer
+        }
+      }
+    }
+  }
+  return line
+}
+
 async function build(route) {
   const coords = route.waypoints.map(([lat, lon]) => `${lon},${lat}`).join(';')
   const osrm = await getJson(
     `${ROUTERS[route.router ?? 'car']}/route/v1/driving/${coords}?overview=full&geometries=geojson`,
   )
   if (osrm.code !== 'Ok') throw new Error(`OSRM: ${osrm.code} for ${route.name}`)
-  const line = osrm.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon])
+  const raw = osrm.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon])
+  const line = route.keepSpurs ? raw : trimSpurs(resample(raw, 10))
   const points = resample(line, STEP_M)
 
   const ele = []
@@ -358,7 +571,9 @@ async function build(route) {
     Math.round(lon * 1e6) / 1e6,
     Math.round(ele[i] * 10) / 10,
   ])
-  const km = (osrm.routes[0].distance / 1000).toFixed(1)
+  let lengthM = 0
+  for (let i = 1; i < points.length; i++) lengthM += haversineM(points[i - 1], points[i])
+  const km = (lengthM / 1000).toFixed(1)
   console.log(
     `${route.name}: ${km} km, ${triples.length} points, ${triples[0][2]} → ${triples.at(-1)[2]} m`,
   )
